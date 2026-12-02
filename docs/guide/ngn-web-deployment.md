@@ -63,6 +63,20 @@ Authenticated HTTP writes log that same identity, method, route template and
 response status; they do not log prompts, request bodies, tokens or raw URLs.
 An accepted request is not proof that background agent work completed.
 Restrict access to these logs and set a retention period for account identifiers.
+
+The runtime Docker image sets `NGN_WEB_WIRE_LOG=1` by default. Look for
+`web_wire` JSON in `docker logs` or `kubectl logs`. It records every HTTP
+completion and each WebSocket handshake and completion, including status,
+duration, byte/frame counts and a server-generated request ID. For HTTP,
+the ID is also in the `X-Ngn-Request-Id` response header and authenticated
+write audit entry. For example, `reason=fetch_site_rejected` identifies the
+Fetch Metadata check, while `reason=origin_mismatch` identifies the Origin
+check. The `origin` field describes the difference (such as `host` or `null`)
+without printing the incoming URL. No raw header values, URLs, IP addresses,
+credentials, prompts, response bodies or WebSocket payloads are logged.
+Set `NGN_WEB_WIRE_LOG=0` to disable this stream, or `1` to enable it outside
+the image. Configure log rotation and retention at your container runtime.
+
 Local sign-out
 ends the NGN session, not the identity provider's login. Sessions last at most
 one hour and are cleared on restart. See [ADR 0002](../adr/0002-web-oidc.md).

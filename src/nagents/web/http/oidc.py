@@ -29,6 +29,7 @@ from starlette.responses import Response
 
 from .security import SECURITY_HEADERS
 from .security import LocalOnly
+from .wire import boundary
 
 if TYPE_CHECKING:
     from starlette.types import ASGIApp
@@ -384,12 +385,14 @@ class OidcLogin:
             status_code=403,
         )
         if len(raw) > 8192:
+            boundary(scope, reason="oidc_callback_size")
             return rejected
         try:
             pairs = parse_qsl(
                 raw.decode("ascii"), keep_blank_values=True, strict_parsing=True, max_num_fields=8, errors="strict"
             )
         except (ValueError, UnicodeError):
+            boundary(scope, reason="oidc_callback_query")
             return rejected
         query = dict(pairs)
         flow = self.logins.get(handle)
@@ -399,18 +402,22 @@ class OidcLogin:
             or not HANDLE.fullmatch(query.get("state", ""))
             or not secrets.compare_digest(query["state"], flow.state)
         ):
+            boundary(scope, reason="oidc_callback_flow_or_state")
             return rejected
         del self.logins[handle]
         rejected.delete_cookie(FLOW_COOKIE, secure=True, httponly=True, samesite="lax")
         code = query.get("code")
         if "error" in query or not code or query.get("iss", self.client.config.issuer) != self.client.config.issuer:
+            boundary(scope, reason="oidc_callback_provider_response")
             return rejected
         if self.exchanges.locked():
+            boundary(scope, reason="oidc_exchange_capacity")
             return rejected
         try:
             async with self.exchanges:
                 subject = await self.client.redeem(flow.provider, code, flow.verifier, flow.nonce)
         except LoginError:
+            boundary(scope, reason="oidc_exchange_failed")
             return rejected
         if len(self.sessions) >= 128:
             evicted = self.sessions.pop(next(iter(self.sessions)))
@@ -441,6 +448,7 @@ class OidcLogin:
             if socket in done:
                 await socket
             else:
+                boundary(scope, reason="oidc_session_ended")
                 socket.cancel()
                 await asyncio.gather(socket, return_exceptions=True)
                 await send({"type": "websocket.close", "code": 1008})
@@ -456,6 +464,7 @@ class OidcLogin:
             return
         path = scope["path"]
         headers = Headers(scope=scope)
+        boundary(scope, origin=self.origin, authority=self.authority)
         host_ok = headers.getlist("host") == [self.authority]
         self._prune()
         cookies = HTTPConnection(scope).cookies
@@ -463,6 +472,7 @@ class OidcLogin:
         session = self.sessions.get(identifier) if HANDLE.fullmatch(identifier) else None
         if kind == "websocket":
             if not host_ok or session is None:
+                boundary(scope, reason="host_mismatch" if not host_ok else "oidc_session_missing_or_expired")
                 self._audit("websocket_denied", sampled=True)
                 await send({"type": "websocket.close", "code": 1008})
             else:
@@ -473,6 +483,7 @@ class OidcLogin:
         if path == "/healthz" and method == "GET" and not scope["query_string"]:
             response: Response = Response("ok", media_type="text/plain")
         elif not host_ok:
+            boundary(scope, reason="host_mismatch")
             response = JSONResponse({"detail": "Untrusted Host."}, status_code=403)
         elif path == CALLBACK and method == "GET":
             response = await self._callback(scope, cookies.get(FLOW_COOKIE, ""))
@@ -491,12 +502,15 @@ class OidcLogin:
             ):
                 response = await self._start(path)
                 if response.status_code == 503:
+                    boundary(scope, reason="oidc_discovery_failed")
                     self._audit("issuer_unavailable", sampled=True)
             else:
+                boundary(scope, reason="oidc_session_missing_or_expired")
                 self._audit("http_unauthenticated", sampled=True)
                 response = JSONResponse({"detail": "Sign in to NGN."}, status_code=401)
         elif path == LOGOUT and method == "POST" and not scope["query_string"]:
             if headers.getlist("origin") != [self.origin]:
+                boundary(scope, reason="origin_required_or_mismatch")
                 response = JSONResponse({"detail": "An exact same-origin Origin header is required."}, status_code=403)
             else:
                 self.sessions.pop(identifier).ended.set()
@@ -516,6 +530,7 @@ class OidcLogin:
                             method=method,
                             route=getattr(scope.get("route"), "path", "unmatched"),
                             status=message["status"],
+                            **({"request_id": scope["ngn.wire"]["request_id"]} if "ngn.wire" in scope else {}),
                         )
                 await send(message)
 
