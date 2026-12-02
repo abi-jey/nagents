@@ -8,6 +8,8 @@ from urllib.parse import parse_qsl
 from starlette.datastructures import Headers
 from starlette.responses import JSONResponse
 
+from .wire import boundary
+
 if TYPE_CHECKING:
     from starlette.types import ASGIApp
     from starlette.types import Message
@@ -46,6 +48,8 @@ class LocalOnly:
         self.enforce_authority = enforce_authority
 
     async def __call__(self, scope: "Scope", receive: "Receive", send: "Send") -> None:
+        if self.enforce_authority:
+            boundary(scope, origin=self.origin, authority=self.authority)
         if scope["type"] == "websocket":
             headers = Headers(scope=scope)
             protocols = [
@@ -62,17 +66,18 @@ class LocalOnly:
                 if re.fullmatch(r"/api/live/sessions/[A-Za-z0-9_-]{1,128}/audio", path)
                 else ""
             )
-            if (
-                not expected
-                or scope["query_string"]
-                or (self.enforce_authority and headers.getlist("host") != [self.authority])
-                or (self.enforce_authority and headers.getlist("origin") != [self.origin])
-                or headers.get("sec-fetch-site", "") not in {"", "none", "same-origin"}
-                or len(protocols) != 2
-                or protocols.count(expected) != 1
-                or len(tokens) != 1
-                or not secrets.compare_digest(tokens[0].encode(), self.token.encode())
-            ):
+            checks = (
+                (not expected, "websocket_route"),
+                (bool(scope["query_string"]), "query_not_allowed"),
+                (self.enforce_authority and headers.getlist("host") != [self.authority], "host_mismatch"),
+                (self.enforce_authority and headers.getlist("origin") != [self.origin], "origin_required_or_mismatch"),
+                (headers.get("sec-fetch-site", "") not in {"", "none", "same-origin"}, "fetch_site_rejected"),
+                (len(protocols) != 2 or protocols.count(expected) != 1, "websocket_protocol"),
+                (len(tokens) != 1 or not secrets.compare_digest(tokens[0].encode(), self.token.encode()), "web_token"),
+            )
+            reason = next((reason for failed, reason in checks if failed), "")
+            if reason:
+                boundary(scope, reason=reason)
                 await send({"type": "websocket.close", "code": 1008})
                 return
             await self.app(scope, receive, send)
@@ -88,7 +93,8 @@ class LocalOnly:
                 message["headers"].extend(headers.items())
             await send(message)
 
-        async def reject(status: int, detail: str) -> None:
+        async def reject(status: int, detail: str, reason: str) -> None:
+            boundary(scope, reason=reason)
             await JSONResponse({"detail": detail}, status_code=status)(scope, receive, secure_send)
 
         headers = Headers(scope=scope)
@@ -113,7 +119,7 @@ class LocalOnly:
                 scope["ngn.remote_callback"] = values
                 remote_callback = True
             except (ValueError, UnicodeError):
-                await reject(400, "Invalid remote sign-in callback")
+                await reject(400, "Invalid remote sign-in callback", "remote_callback_invalid")
                 return
         # External links and OAuth redirect chains enter from another site.
         # Only the static top-level document is safe to navigate into; APIs,
@@ -126,10 +132,10 @@ class LocalOnly:
         )
         origin = self.origin
         if self.enforce_authority and headers.getlist("host") != [self.authority]:
-            await reject(403, "Untrusted Host. Open the exact loopback URL printed by ngn serve.")
+            await reject(403, "Untrusted Host. Open the exact loopback URL printed by ngn serve.", "host_mismatch")
             return
         if not browser_navigation and headers.get("sec-fetch-site", "") not in {"", "none", "same-origin"}:
-            await reject(403, "Same-origin requests only.")
+            await reject(403, "Same-origin requests only.", "fetch_site_rejected")
             return
         if (
             not browser_navigation
@@ -137,11 +143,11 @@ class LocalOnly:
             and headers.getlist("origin")
             and headers.getlist("origin") != [origin]
         ):
-            await reject(403, "Same-origin requests only.")
+            await reject(403, "Same-origin requests only.", "origin_mismatch")
             return
         path = scope["path"]
         if "\\" in path or any(part in {".", ".."} for part in path.split("/")):
-            await reject(404, "Not found.")
+            await reject(404, "Not found.", "invalid_path")
             return
         # Only bounded, non-secret cursor, delegation, settings and skill root selectors are accepted.
         # Other queries (including duplicate parameters and tokens) remain rejected.
@@ -243,20 +249,20 @@ class LocalOnly:
             or task_history_query
             or reasoning_query
         ):
-            await reject(400, "Query parameters are not supported. Do not put tokens in URLs.")
+            await reject(400, "Query parameters are not supported. Do not put tokens in URLs.", "query_not_allowed")
             return
         method = scope["method"]
         if path.startswith("/api/") and not (path == "/api/bootstrap" and method == "GET"):
             tokens = headers.getlist("x-ngn-token")
             if len(tokens) != 1 or not secrets.compare_digest(tokens[0].encode(), self.token.encode()):
-                await reject(403, "Invalid web token. Reconnect to this ngn serve instance.")
+                await reject(403, "Invalid web token. Reconnect to this ngn serve instance.", "web_token")
                 return
         if method not in {"GET", "HEAD", "POST", "PUT", "DELETE"}:
-            await reject(405, "Method not allowed.")
+            await reject(405, "Method not allowed.", "method_not_allowed")
             return
         if method in {"POST", "PUT", "DELETE"}:
             if self.enforce_authority and headers.getlist("origin") != [origin]:
-                await reject(403, "An exact same-origin Origin header is required.")
+                await reject(403, "An exact same-origin Origin header is required.", "origin_required_or_mismatch")
                 return
             parts = path.split("/")
             if method == "POST" and len(parts) == 6 and parts[1:3] == ["api", "sessions"] and parts[4] == "uploads":
@@ -265,7 +271,7 @@ class LocalOnly:
                 await self.app(scope, receive, secure_send)
                 return
             if headers.get("content-type", "").lower() not in {"application/json", "application/json; charset=utf-8"}:
-                await reject(415, "Use application/json.")
+                await reject(415, "Use application/json.", "content_type")
                 return
             body = bytearray()
             while True:
@@ -274,7 +280,7 @@ class LocalOnly:
                     return
                 body.extend(message.get("body", b""))
                 if len(body) > MAX_BODY:
-                    await reject(413, "Request body exceeds 64 KiB.")
+                    await reject(413, "Request body exceeds 64 KiB.", "body_limit")
                     return
                 if not message.get("more_body", False):
                     break

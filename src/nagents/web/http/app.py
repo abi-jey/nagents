@@ -422,6 +422,11 @@ def create_app(
         app.add_middleware(OidcOrigins, config=oidc, token=token)
     else:
         app.add_middleware(LocalOnly, authority=authority, token=token, enforce_authority=is_loopback_host(host))
+    from .wire import WireLog
+    from .wire import wire_enabled
+
+    if wire_enabled():
+        app.add_middleware(WireLog)
     register_tool_settings(app, lambda: state)
     register_shells(app, lambda: state)
     from ..tasks.routes import register as register_tasks

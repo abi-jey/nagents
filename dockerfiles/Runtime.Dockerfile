@@ -46,6 +46,7 @@ USER root
 WORKDIR /home/agent/workspace
 
 ENV PYTHONUNBUFFERED=1
+ENV NGN_WEB_WIRE_LOG=1
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/playwright-browsers
 EXPOSE 8765
 CMD ["ngn", "serve", "--host", "0.0.0.0"]

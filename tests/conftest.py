@@ -8,6 +8,9 @@ import pytest
 
 
 def pytest_configure(config: pytest.Config) -> None:
+    # NGN does not exercise the A2A SDK's deprecated implicit tracing in tests.
+    # Configure this before collection, when the SDK modules are first imported.
+    os.environ.setdefault("OTEL_INSTRUMENTATION_A2A_SDK_ENABLED", "false")
     config.addinivalue_line(
         "markers",
         "requires_posix: uses POSIX-only guarded filesystem, process groups, or protected OAuth storage",

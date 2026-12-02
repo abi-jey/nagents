@@ -6,6 +6,7 @@ import asyncio
 import logging
 from datetime import UTC
 from datetime import datetime
+from inspect import signature
 from typing import TYPE_CHECKING
 
 from aiortc.stats import RTCInboundRtpStreamStats
@@ -19,14 +20,24 @@ from tests.web.live.test_web_live_relay import Output
 from tests.web.live.test_web_live_relay import Source
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     import pytest
     from aiortc import RTCRtpReceiver
 
 
 def report(received: int, lost: int = 0, jitter: int = 24, *, kind: str = "audio") -> RTCStatsReport:
     values = RTCStatsReport()
+    make_stats: Callable[..., RTCInboundRtpStreamStats] = RTCInboundRtpStreamStats
+    # aiortc 1.17 added these constructor fields. The diagnostics intentionally
+    # use the same packet counters on both old and new supported versions.
+    extras: dict[str, str | int] = {
+        "trackIdentifier": "private-track-marker",
+        "bytesReceived": 0,
+        "nackCount": 0,
+    }
     values.add(
-        RTCInboundRtpStreamStats(
+        make_stats(
             timestamp=datetime.now(UTC),
             type="inbound-rtp",
             id="private-stats-id",
@@ -36,6 +47,7 @@ def report(received: int, lost: int = 0, jitter: int = 24, *, kind: str = "audio
             packetsReceived=received,
             packetsLost=lost,
             jitter=jitter,
+            **{field: value for field, value in extras.items() if field in signature(make_stats).parameters},
         )
     )
     return values
