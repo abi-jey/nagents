@@ -436,6 +436,7 @@ def test_nested_wakeup_reactivates_immediate_parent_before_main(
 
 
 @pytest.mark.requires_posix
+@pytest.mark.usefixtures("human_approvals")
 def test_reused_call_ids_keep_grandchild_approval_and_wakeup_activation_scope(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -712,6 +713,7 @@ def test_originating_foreground_cancellation_removes_timers_and_joins(
 
 
 @pytest.mark.requires_posix
+@pytest.mark.usefixtures("human_approvals")
 def test_unattended_write_shell_and_custom_approvals_fail_closed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

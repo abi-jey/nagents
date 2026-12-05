@@ -109,7 +109,7 @@ enum Commands {
         #[command(subcommand)]
         operation: AuthCommand,
     },
-    /// Run one prompt. All modifying tools fail closed in this mode.
+    /// Run one prompt. Tool operations are approved automatically for now.
     Run {
         #[arg(long)]
         json: bool,

@@ -383,6 +383,7 @@ def test_model_failure_safe_and_manual_settings_still_work(
     asyncio.run(check())
 
 
+@pytest.mark.usefixtures("human_approvals")
 def test_catalog_read_does_not_take_over_pending_approval(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("TEST_CATALOG_KEY", "fake-web-api-key")
 
@@ -502,6 +503,7 @@ def test_session_history_and_workspace_membership(tmp_path: Path) -> None:
     asyncio.run(check())
 
 
+@pytest.mark.usefixtures("human_approvals")
 def test_stream_exact_approvals_and_conflicts(tmp_path: Path) -> None:
     async def check() -> None:
         async with client_app(tmp_path, controlled=True) as (app, client, headers, harnesses):
@@ -564,6 +566,7 @@ def test_stream_exact_approvals_and_conflicts(tmp_path: Path) -> None:
 @pytest.mark.parametrize("action", ["cancel", "disconnect", "shutdown"])
 @pytest.mark.parametrize("prompt", ["approval", "wait"])
 @pytest.mark.parametrize("spec", ["2.3", "2.4"])
+@pytest.mark.usefixtures("human_approvals")
 def test_cancellation_joins_run_and_denies_pending(tmp_path: Path, action: str, prompt: str, spec: str) -> None:
     async def check() -> None:
         stream: LiveStream
@@ -599,6 +602,7 @@ def test_cancellation_joins_run_and_denies_pending(tmp_path: Path, action: str, 
     asyncio.run(check())
 
 
+@pytest.mark.usefixtures("human_approvals")
 def test_approval_expiry_fails_closed(tmp_path: Path) -> None:
     async def check() -> None:
         async with client_app(tmp_path, controlled=True) as (app, _, headers, harnesses):

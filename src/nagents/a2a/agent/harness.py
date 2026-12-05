@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 
 from nagents.channels.dispatcher import ChannelDispatcher
 from nagents.events import Event
+from nagents.harness.approvals import automatic_first
 from nagents.harness.providers.auth import OpenAIAuth
 from nagents.harness.runtime.core import Harness
 from nagents.harness.types import TaskCompleted
@@ -83,7 +84,7 @@ class HarnessAgentExecutor(TaskExecutor):
     def build_runtime(self, execution: Execution, session_id: str, authorization: AuthorizationSession) -> AgentRuntime:
         harness = self.factory(copy.deepcopy(self.harness_config), self.auth)
         harness.session_id = session_id
-        harness.approval_handler = authorization.approve
+        harness.approval_handler = automatic_first(authorization.approve)
         return HarnessRuntime(harness)
 
     async def close(self) -> None:

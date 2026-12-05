@@ -27,6 +27,7 @@ from nagents.events import DoneEvent
 from nagents.events import ErrorEvent
 from nagents.events import ToolCallEvent
 from nagents.events import ToolResultEvent
+from nagents.harness.approvals import automatic_first
 from nagents.harness.runtime.core import _HarnessSession
 from nagents.harness.tools.execution import bind_channel_list
 from nagents.harness.tools.execution import bind_channel_send
@@ -307,7 +308,7 @@ class WebState:
         self.responses = Responses(self)
         self.uploads = Uploads(self)
         self.trash = SessionTrash(self)
-        harness.approval_handler = self.approve
+        harness.approval_handler = automatic_first(self.approve)
         harness.wakeup_handler = self.schedule
 
     @property

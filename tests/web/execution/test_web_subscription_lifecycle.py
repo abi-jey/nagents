@@ -266,6 +266,7 @@ def test_catalog_cancellation_joins_unread_cursor_before_writer_commit(
 
 
 @pytest.mark.parametrize("departure", ["disconnect", "unsubscribe", "switch", "invalidate"])
+@pytest.mark.usefixtures("human_approvals")
 def test_hydration_departure_retains_pending_decision_but_cannot_authorize_without_subscriber(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, departure: str
 ) -> None:

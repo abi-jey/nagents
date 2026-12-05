@@ -120,6 +120,7 @@ def test_web_subagent_settings_persist_scoped_cas_and_preserve_other_settings(
     asyncio.run(scenario())
 
 
+@pytest.mark.usefixtures("human_approvals")
 def test_mandatory_limit_approval_ignores_saved_allow_tool_grant_and_deny_keeps_values(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -175,6 +176,7 @@ def test_mandatory_limit_approval_ignores_saved_allow_tool_grant_and_deny_keeps_
     asyncio.run(scenario())
 
 
+@pytest.mark.usefixtures("human_approvals")
 def test_cancelled_limit_approval_does_not_save(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     async def scenario() -> None:
         async def idle_script(provider: FakeProvider, _messages: list[Message]) -> AsyncIterator[Event]:
@@ -196,6 +198,7 @@ def test_cancelled_limit_approval_does_not_save(tmp_path: Path, monkeypatch: pyt
 
 
 @pytest.mark.parametrize("reorder_read_result", [False, True], ids=["normal", "approval-before-read-result"])
+@pytest.mark.usefixtures("human_approvals")
 def test_stale_approved_limit_proposal_does_not_overwrite_newer_scope_values(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, reorder_read_result: bool
 ) -> None:
@@ -258,6 +261,7 @@ def test_stale_approved_limit_proposal_does_not_overwrite_newer_scope_values(
     asyncio.run(scenario())
 
 
+@pytest.mark.usefixtures("human_approvals")
 def test_approved_limits_are_read_on_next_model_turn_without_resetting_usage(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

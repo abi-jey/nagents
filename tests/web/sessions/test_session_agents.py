@@ -285,6 +285,7 @@ def test_profile_change_markers_are_display_only_and_inherited_on_fork(
     asyncio.run(scenario())
 
 
+@pytest.mark.usefixtures("human_approvals")
 def test_read_only_selection_denies_pending_approval_and_future_custom_tools(tmp_path: Path) -> None:
     from tests.web.test_web_tool_approvals import config_for
     from tests.web.test_web_tool_approvals import decide
@@ -372,6 +373,7 @@ def test_idle_profile_context_includes_workspace_instructions_and_skills_without
 
 
 @pytest.mark.requires_posix
+@pytest.mark.usefixtures("human_approvals")
 def test_read_only_switch_restricts_pending_child_and_does_not_loosen_it_on_later_parent_run(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

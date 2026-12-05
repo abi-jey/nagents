@@ -201,6 +201,7 @@ def test_voice_delegation_runs_main_assistant_with_selected_history_and_current_
 
 
 @pytest.mark.parametrize("tool", ["custom", "shell"])
+@pytest.mark.usefixtures("human_approvals")
 def test_voice_tool_requires_same_browser_approval_and_denial_never_executes(
     tmp_path: Path, tool: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:

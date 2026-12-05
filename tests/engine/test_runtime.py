@@ -266,6 +266,7 @@ def test_durable_admission_uses_scoped_idempotency_and_real_queue_controls(tmp_p
     asyncio.run(scenario())
 
 
+@pytest.mark.usefixtures("human_approvals")
 def test_approval_nonce_controls_the_real_tool_only_once(tmp_path: Path) -> None:
     async def scenario() -> None:
         async with _app(tmp_path) as (http, _, _):
@@ -318,6 +319,7 @@ def test_approval_nonce_controls_the_real_tool_only_once(tmp_path: Path) -> None
     asyncio.run(scenario())
 
 
+@pytest.mark.usefixtures("human_approvals")
 def test_cancel_active_joins_the_claim_and_holds_following_work(tmp_path: Path) -> None:
     async def scenario() -> None:
         async with _app(tmp_path) as (http, _, _):
@@ -443,6 +445,7 @@ def test_slow_event_client_reconnects_at_a_bounded_live_backlog(
     asyncio.run(scenario())
 
 
+@pytest.mark.usefixtures("human_approvals")
 def test_real_workspace_relative_reads_and_noninteractive_tool_gates(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -504,6 +507,7 @@ def test_real_workspace_relative_reads_and_noninteractive_tool_gates(
 
 
 @pytest.mark.parametrize("cancel_child", [False, True])
+@pytest.mark.usefixtures("human_approvals")
 def test_child_approval_and_history_keep_exact_actor_scope(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cancel_child: bool
 ) -> None:
@@ -590,6 +594,7 @@ def test_child_approval_and_history_keep_exact_actor_scope(
     asyncio.run(scenario())
 
 
+@pytest.mark.usefixtures("human_approvals")
 def test_stopping_nested_activation_only_joins_its_own_branch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     async def scenario() -> None:
         release_sibling = asyncio.Event()
@@ -658,6 +663,7 @@ def test_stopping_nested_activation_only_joins_its_own_branch(tmp_path: Path, mo
     asyncio.run(scenario())
 
 
+@pytest.mark.usefixtures("human_approvals")
 def test_steering_is_a_durable_followup_of_only_the_chosen_run(tmp_path: Path) -> None:
     async def scenario() -> None:
         async with _app(tmp_path) as (http, state, _):
@@ -707,6 +713,7 @@ def test_steering_is_a_durable_followup_of_only_the_chosen_run(tmp_path: Path) -
     asyncio.run(scenario())
 
 
+@pytest.mark.usefixtures("human_approvals")
 def test_steering_commits_both_fifo_inputs_before_the_next_model_request(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -760,6 +767,7 @@ def test_steering_commits_both_fifo_inputs_before_the_next_model_request(
     asyncio.run(scenario())
 
 
+@pytest.mark.usefixtures("human_approvals")
 def test_cancelled_offered_batch_is_uncertain_for_each_input(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     async def scenario() -> None:
         async with _app(tmp_path) as (http, state, _):
@@ -798,7 +806,7 @@ def test_crash_interrupts_the_offered_call_and_holds_unstarted_inputs(tmp_path: 
         directory = tmp_path / "engine"
         path = directory / REGISTRATION_NAME
         first_body, next_body = _input("demo approval", interactive=True), _input("hold this input on restart")
-        async with _launch(tmp_path, directory) as process:
+        async with _launch(tmp_path, directory, human_approvals=True) as process:
             entry = await _registered(path, process)
             async with httpx.AsyncClient(
                 base_url=entry.url, headers={"Authorization": f"Bearer {entry.token}"}, timeout=HANG_GUARD
@@ -817,7 +825,7 @@ def test_crash_interrupts_the_offered_call_and_holds_unstarted_inputs(tmp_path: 
             process.kill()
             await asyncio.wait_for(process.communicate(), HANG_GUARD)
 
-        async with _launch(tmp_path, directory) as process:
+        async with _launch(tmp_path, directory, human_approvals=True) as process:
             entry = await _registered(path, process)
             headers = {"Authorization": f"Bearer {entry.token}"}
             async with httpx.AsyncClient(base_url=entry.url, headers=headers, timeout=HANG_GUARD) as http:

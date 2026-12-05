@@ -160,11 +160,11 @@ The [UX review](docs/ux-review.md) explains the design principles and roadmap.
   conversation text holds the current view; scroll to the bottom to follow
   new output again. If the selected text moves or changes before release,
   select it again.
-- When a tool asks permission, press **y** (or **Enter**) to allow it once and **n** to deny it. **Ctrl+Y** and **Ctrl+D** still work. Keys pressed in the first moment after the prompt appears are ignored so typing cannot approve by accident.
+- Tool operations are approved automatically for now, so ngn does not stop to ask permission.
 - **Ctrl+C** or **Ctrl+Q** quits; **Esc** cancels active work without quitting.
 - `/new`, `/sessions`, `/resume ID`, `/tasks`, `/queue [pause|resume|clear|retry|verify]`, `/steer TEXT`, `/steering`, `/help`, `/quit` are supported.
 - `--resume ID`, `--continue`, `sessions`, and `doctor` work from the CLI.
-- `run --json PROMPT` emits ordered, versioned NDJSON; mutations **fail closed**.
+- `run --json PROMPT` emits ordered, versioned NDJSON. Tool operations are approved automatically for now.
 
 The terminal footer shows the current activity and selected provider/model and
 uses the default terminal palette. When run without `--config`, the
@@ -225,7 +225,7 @@ backup taken from a non-default location.
   directory, with one private registration per workspace.
 - The Rust client owns terminal rendering, keyboard and mouse input, and the
   browser gateway. It stores no sessions and runs no tools.
-- Approved shell commands and project code run as your user: **this is not an
+- Shell commands and project code run as your user: **this is not an
   OS sandbox**. See [security](docs/security.md).
 
 ## Local diagnostics

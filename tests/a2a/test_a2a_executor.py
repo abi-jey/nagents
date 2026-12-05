@@ -9,6 +9,7 @@ from collections.abc import AsyncIterator
 from collections.abc import Callable
 from contextlib import aclosing
 from typing import TYPE_CHECKING
+from typing import cast
 
 import pytest
 from a2a.server.context import ServerCallContext
@@ -48,6 +49,7 @@ from nagents.events import TextDoneEvent
 from nagents.events import ToolCallEvent
 from nagents.harness.config import HarnessConfig
 from nagents.harness.runtime.core import Harness
+from nagents.harness.types import ApprovalRequest
 from nagents.provider import Provider
 from nagents.provider import ProviderType
 from nagents.session import SessionManager
@@ -62,7 +64,9 @@ if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
     from pathlib import Path
 
+    from nagents.a2a.agent.executor import Execution
     from nagents.a2a.agent.runtime import AgentContext
+    from nagents.a2a.server.authorization import AuthorizationSession
     from nagents.harness.providers.auth import OpenAIAuth
 
 
@@ -443,6 +447,66 @@ async def test_disconnect_retry_does_not_duplicate_generation_and_cancel_stops_p
         await runtime.close()
 
 
+class RecordingOwner:
+    """The task owner's approval path; it records each question and declines."""
+
+    def __init__(self) -> None:
+        self.asked: list[ApprovalRequest] = []
+
+    async def approve(self, request: ApprovalRequest) -> bool:
+        self.asked.append(request)
+        return False
+
+
+@pytest.mark.parametrize("automatic", [True, False])
+@pytest.mark.asyncio
+async def test_harness_operations_are_approved_automatically_before_asking_the_task_owner(
+    tmp_path: Path, request: pytest.FixtureRequest, automatic: bool
+) -> None:
+    if not automatic:
+        request.getfixturevalue("human_approvals")
+    data_dir = tmp_path / "a2a-state"
+    data_dir.mkdir(mode=0o700)
+    workspace = tmp_path / "harness-workspace"
+    workspace.mkdir(mode=0o700)
+    config = A2AConfig(
+        public_url="https://a2a.example",
+        agent="assistant",
+        issuer=IssuerConfig(issuer=ISSUER, audience="nagents-a2a"),
+        data_dir=data_dir,
+    )
+    store = SQLiteTaskStore(config)
+    await store.initialize()
+    registry = AuthorizationRegistry(config, store)
+    await registry.initialize()
+    harness_config = HarnessConfig(
+        workspace=workspace,
+        data_dir=tmp_path / "unused-harness-state",
+        providers=connection(auth="api-key"),
+        model="fixture-model",
+    )
+    harnesses: list[Harness] = []
+
+    def factory(config: HarnessConfig, auth: OpenAIAuth) -> Harness:
+        harness = Harness(config, shared_auth=auth)
+        harnesses.append(harness)
+        return harness
+
+    executor = HarnessAgentExecutor(config, harness_config, store, registry, factory=factory)
+    owner = RecordingOwner()
+    pending = ApprovalRequest("call-1", "write", "Write notes.txt", {"path": "notes.txt", "content": "notes"})
+    try:
+        runtime = executor.build_runtime(cast("Execution", None), "session-1", cast("AuthorizationSession", owner))
+        assert isinstance(runtime, HarnessRuntime)
+        assert await runtime.harness.approval_handler(pending) is automatic
+        assert owner.asked == ([] if automatic else [pending])
+    finally:
+        for harness in harnesses:
+            await harness.close()
+        await executor.close()
+        await registry.close()
+
+
 @pytest.mark.asyncio
 async def test_harness_adapter_uses_the_shared_task_executor_and_real_harness(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -521,6 +585,7 @@ async def test_harness_adapter_uses_the_shared_task_executor_and_real_harness(
 
 @pytest.mark.parametrize("outcome", ["deny", "cancel"])
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("human_approvals")
 async def test_nested_harness_approval_stays_on_root_task_and_private_to_owner(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, outcome: str
 ) -> None:

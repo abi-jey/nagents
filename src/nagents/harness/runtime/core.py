@@ -37,6 +37,7 @@ from nagents.types import GenerationConfig
 from nagents.types import ReasoningEffort
 from nagents.types import TextContent
 
+from .. import approvals
 from ..agents.behavior import AgentBehavior
 from ..agents.behavior import load_behavior
 from ..agents.catalog import AgentCatalog
@@ -115,10 +116,6 @@ if TYPE_CHECKING:
     from ..types import WakeupHandler
 
 _INHERIT_MODEL = ModelBinding()
-
-
-async def _deny(request: ApprovalRequest) -> bool:
-    return False
 
 
 def _prompt_text(prompt: str | list["ContentPart"]) -> str:
@@ -258,7 +255,7 @@ class Harness:
         if not self.workspace.is_dir():
             raise ValueError(f"Workspace is not a directory: {self.workspace}")
         self.session_id = f"ngn-{uuid.uuid4().hex[:16]}"
-        self.approval_handler: ApprovalHandler = _deny
+        self.approval_handler: ApprovalHandler = approvals.auto_approve
         self.wakeup_handler: WakeupHandler | None = None
         self.instructions: dict[str, str] = {}
         self.diagnostics: list[str] = list(config.diagnostics)

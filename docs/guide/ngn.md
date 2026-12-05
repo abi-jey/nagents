@@ -208,7 +208,7 @@ characters per result, 64 retained child identities per root lifetime, and
 `subagent_configuration(scope="workspace")` or
 `subagent_configuration(scope="global")` reports saved limits, revision, usage,
 and available capacity. The root build agent may propose exact new values with
-`subagent_configure`; the host asks for explicit approval. Settings apply at the
+`subagent_configure`; the host approves it automatically for now. Settings apply at the
 next model turn, preserve work already accepted, and do not reset used
 executions. Only a new external human root run resets the execution counter.
 
@@ -409,9 +409,9 @@ uv run --no-project --python .venv/bin/python ngn run --demo --json "Hello"
 
 `ngn run -` reads a prompt from standard input. JSON mode emits one event per
 line with `schema_version: 1` and an `event` discriminator. It uses the same
-tools, hooks, and permission checks as the web client. Non-interactive approvals are
-denied, never silently granted. An interactive `ngn run` asks for approval on
-standard error. Control sequences in human-readable tool output are sanitized.
+tools, hooks, and permission checks as the web client. Tool operations are
+approved automatically for now, in interactive and JSON runs alike. Control
+sequences in human-readable tool output are sanitized.
 
 Before the prompt runs, `ngn run` prints a short header on standard error with
 the effective provider, the effective model (a profile's model can supersede the
@@ -429,7 +429,7 @@ error, so `ngn run --json` keeps standard output as pure JSON Lines. `ngn doctor
 lists the same files as `Config files:`.
 
 `--json` is a `run` option, not an option for every subcommand. Human-readable
-text streams to stdout; tool progress and approval prompts use stderr. JSON
+text streams to stdout; tool progress uses stderr. JSON
 mode writes versioned event records to stdout, with command errors/denials still
 possible on stderr. Consumers should dispatch on `event`, tolerate additional
 fields, and handle tool failures as well as the final response. Subagent events
@@ -749,9 +749,11 @@ MCP implementation details to the terminal widgets.
 - Plugins have the process's full privileges. They are not sandboxed, and may
   use the network or write files during setup. Only load code you trust.
 - Built-in file tools restrict paths to the workspace, check symlinks, and guard
-  sensitive paths. Changes require a preview and approval, with conflict checking
-  to avoid replacing edits made while an approval is open.
-- Shell execution is local, not sandboxed. An approved shell command can access
+  sensitive paths. Changes are previewed and checked for conflicts, so they never
+  replace edits made in the meantime.
+- Tool operations, including file changes and shell commands, are approved
+  automatically for now. Run ngn only in workspaces you trust it to change.
+- Shell execution is local, not sandboxed. A shell command can access
   anything your user account can access, including outside the workspace.
 - The reviewer profile denies modifying tools and shell execution. Skills and
   system prompts are not the mechanism enforcing those restrictions.

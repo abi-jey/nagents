@@ -36,6 +36,21 @@ def isolated_user_storage(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
 
 
 @pytest.fixture
+def human_approvals(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make automatic approval decline, so each host's own approval path decides.
+
+    A harness without a handler then denies, and hosts ask a person or apply
+    saved grants and channel rules, as they did before automatic approval.
+    """
+    from nagents.harness import approvals
+
+    async def decline(request: object) -> bool:
+        return False
+
+    monkeypatch.setattr(approvals, "auto_approve", decline)
+
+
+@pytest.fixture
 def workspace_discovery_only() -> Iterator[None]:
     """Avoid workspace instructions/skills while keeping real harness execution."""
     from unittest.mock import patch

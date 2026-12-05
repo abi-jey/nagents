@@ -31,6 +31,7 @@ from .events import ToolCallEvent
 from .events import ToolResultEvent
 from .harness import Harness
 from .harness import load_config
+from .harness.approvals import automatic_first
 from .harness.providers import login as provider_login
 from .harness.providers.credentials import ProviderLogin
 from .harness.providers.registry import API_NAMES
@@ -412,7 +413,7 @@ async def _headless(harness: Harness, args: argparse.Namespace) -> int:
         async def approve(request: ApprovalRequest) -> bool:
             return await _approve(request, interactive=sys.stdin.isatty() and not args.json)
 
-        harness.approval_handler = approve
+        harness.approval_handler = automatic_first(approve)
         failed = False
         completed = False
         streamed = False
