@@ -78,6 +78,7 @@ def test_grant_read_keeps_loop_responsive_and_joins_cancellation(
 
 
 @pytest.mark.parametrize("change", ["definition", "revoke"])
+@pytest.mark.usefixtures("human_approvals")
 def test_inflight_saved_grant_cannot_authorize_changed_tool_or_revoked_policy(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, change: str
 ) -> None:

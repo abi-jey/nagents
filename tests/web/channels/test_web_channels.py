@@ -354,6 +354,7 @@ def test_outbound_send_needs_no_approval_subscriber(tmp_path: Path, monkeypatch:
         )
 
 
+@pytest.mark.usefixtures("human_approvals")
 def test_disconnect_keeps_pending_approval_until_reconnected_user_decides_without_cancelling_run(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

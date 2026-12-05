@@ -608,6 +608,7 @@ async def test_image_publisher_is_unavailable_outside_active_a2a_execution(image
 @pytest.mark.asyncio
 @pytest.mark.parametrize("approved", [True, False])
 @pytest.mark.skipif(os.name != "posix", reason="A2A private SQLite test storage requires POSIX")
+@pytest.mark.usefixtures("human_approvals")
 async def test_harness_a2a_channel_send_requires_approval_and_exports_only_after_approval(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, images: dict[str, bytes], approved: bool
 ) -> None:

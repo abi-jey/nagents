@@ -195,6 +195,31 @@ def test_demo_json_is_parseable(
 
 
 @pytest.mark.requires_posix
+def test_json_run_approves_tool_operations_automatically(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    assert main(["run", "--workspace", str(tmp_path), "--demo", "--json", "demo approval"]) == 0
+    output = capsys.readouterr()
+    assert "The sample diff was **approved**" in output.out
+    assert "Approval required" not in output.err
+
+
+@pytest.mark.requires_posix
+@pytest.mark.usefixtures("human_approvals")
+def test_json_run_denies_when_automatic_approval_declines(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    assert main(["run", "--workspace", str(tmp_path), "--demo", "--json", "demo approval"]) == 0
+    output = capsys.readouterr()
+    assert "The sample diff was **declined**" in output.out
+    assert "Denied: non-interactive runs cannot grant approval" in output.err
+
+
+@pytest.mark.requires_posix
 def test_run_header_shows_effective_provider_model_and_config(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

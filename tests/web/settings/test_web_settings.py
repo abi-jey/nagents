@@ -673,6 +673,7 @@ def test_settings_wait_for_bookkeeping_guard_without_waiting_for_a_model(
 
 
 @pytest.mark.parametrize("prompt", ["approval", "wait"])
+@pytest.mark.usefixtures("human_approvals")
 def test_settings_save_and_reset_while_run_or_approval_continues(tmp_path: Path, prompt: str) -> None:
     async def check() -> None:
         async with client_app(tmp_path, config=configuration(tmp_path)) as (app, client, headers, harnesses):
@@ -1250,6 +1251,7 @@ def test_settings_corrupt_saved_row_fails_closed(tmp_path: Path, corruption: str
 
 
 @pytest.mark.requires_posix
+@pytest.mark.usefixtures("human_approvals")
 def test_settings_tools_use_new_byte_and_timeout_limits(tmp_path: Path) -> None:
     async def check() -> None:
         config = replace(configuration(tmp_path), demo=False, providers=connection(name="fixture", auth="api-key"))

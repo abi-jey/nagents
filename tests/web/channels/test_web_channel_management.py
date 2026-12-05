@@ -158,6 +158,7 @@ def _hold(app: Site) -> None:
     app.client.portal.call(started)
 
 
+@pytest.mark.usefixtures("human_approvals")
 def test_approved_tool_queues_then_real_turn_finishes_and_worker_opens_at_idle(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -208,6 +209,7 @@ def test_approved_tool_queues_then_real_turn_finishes_and_worker_opens_at_idle(
 
 
 @pytest.mark.parametrize("outcome", ["cancelled", "failed", "denied", "unattended", "shutdown"])
+@pytest.mark.usefixtures("human_approvals")
 def test_cancel_failure_denial_and_shutdown_never_apply(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, outcome: str
 ) -> None:
@@ -247,6 +249,7 @@ def test_cancel_failure_denial_and_shutdown_never_apply(
     assert not ChannelManagement(host, host.eligible)._pending
 
 
+@pytest.mark.usefixtures("human_approvals")
 def test_revision_is_not_rebased_after_concurrent_ui_save(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _wire(monkeypatch)
     with site(tmp_path, monkeypatch) as app, app.socket() as socket:
@@ -384,6 +387,7 @@ def test_strict_bounded_input_rejected_without_echoing_credentials(
 
 
 @pytest.mark.parametrize("leak", ["descriptor", "factory", "result", "exception"])
+@pytest.mark.usefixtures("human_approvals")
 def test_plugin_data_and_failures_are_credential_guarded(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, leak: str
 ) -> None:
@@ -426,6 +430,7 @@ def test_plugin_data_and_failures_are_credential_guarded(
         assert FAKE_SECRET not in json.dumps(records) + caplog.text
 
 
+@pytest.mark.usefixtures("human_approvals")
 def test_eligibility_rechecked_at_apply_and_early_finish_fails_closed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -456,6 +461,7 @@ def test_eligibility_rechecked_at_apply_and_early_finish_fails_closed(
         assert not host.catalog.path.exists() and not app.channels
 
 
+@pytest.mark.usefixtures("human_approvals")
 def test_discover_and_later_status_use_real_harness_approval(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _wire(monkeypatch)
     with site(tmp_path, monkeypatch) as app, app.socket() as socket:
@@ -494,6 +500,7 @@ def test_discover_and_later_status_use_real_harness_approval(tmp_path: Path, mon
         assert host.opens == [(True, True)]
 
 
+@pytest.mark.usefixtures("human_approvals")
 def test_queued_configuration_is_not_restored_by_host_restart(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _wire(monkeypatch)
     with site(tmp_path, monkeypatch) as app, app.socket() as socket:
@@ -513,6 +520,7 @@ def test_queued_configuration_is_not_restored_by_host_restart(tmp_path: Path, mo
         assert not host.sources and not app.channels and not app.providers[0].requests
 
 
+@pytest.mark.usefixtures("human_approvals")
 def test_failed_open_reports_saved_error_not_running(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _wire(monkeypatch)
 
@@ -537,6 +545,7 @@ def test_failed_open_reports_saved_error_not_running(tmp_path: Path, monkeypatch
         assert app.channels[0].closed and not host.channels and not host.sources
 
 
+@pytest.mark.usefixtures("human_approvals")
 def test_shutdown_joins_inflight_apply_and_closes_connector(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _wire(monkeypatch)
     entered = asyncio.Event()
@@ -605,6 +614,7 @@ def test_cancellation_during_eligibility_lookup_cannot_queue(tmp_path: Path, mon
 
 
 @pytest.mark.parametrize("origin", ["channel", "web-follow-up"])
+@pytest.mark.usefixtures("human_approvals")
 def test_real_chat_owned_turn_cannot_configure_even_with_approval(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, origin: str
 ) -> None:
@@ -644,6 +654,7 @@ def test_real_chat_owned_turn_cannot_configure_even_with_approval(
     [(False, {"auto_reply": True}, True), (True, {"auto_reply": False}, False), (True, {}, True)],
     ids=["enable", "disable", "preserve-omitted"],
 )
+@pytest.mark.usefixtures("human_approvals")
 def test_auto_reply_policy_approved_queue_and_idle_apply(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

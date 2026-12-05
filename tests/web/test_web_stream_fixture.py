@@ -26,6 +26,7 @@ if TYPE_CHECKING:
     from nagents.web.execution.service import WebState
 
 
+@pytest.mark.usefixtures("human_approvals")
 def test_output_consumer_cannot_steal_subscription_handshake(tmp_path: Path) -> None:
     async def scenario() -> None:
         async with client_app(tmp_path) as (app, client, headers, harnesses):

@@ -21,13 +21,12 @@ from collections.abc import AsyncIterator, Callable
 from contextlib import AsyncExitStack, asynccontextmanager, closing, suppress
 from pathlib import Path
 from typing import Any
-from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from aiohttp import ClientSession, web
 from playwright.async_api import Browser, async_playwright, expect
 from pty_smoke import COMPOSER_TITLE, WorkspaceReady
-from smoke_support import approval_dialog, connected, root_conversation
+from smoke_support import connected, root_conversation
 from steering_clients_smoke import Fixture, browser_checks
 
 TIMEOUT = 20
@@ -51,6 +50,8 @@ class EngineFixture(Fixture):
         super().__init__()
         self.release_child = asyncio.Event()
         self.release_pty_child = asyncio.Event()
+        # The crash reply is held, so the engine dies mid-request.
+        self.release_crash = asyncio.Event()
 
     async def reply(
         self, request: web.Request, delta: dict[str, object], finish: str, *, hold: asyncio.Event | None = None
@@ -97,6 +98,7 @@ class EngineFixture(Fixture):
                         ]
                     },
                     "tool_calls",
+                    hold=self.release_crash if crash else None,
                 )
             if latest == CHILD_PROMPT:
                 return await self.reply(request, {"content": CHILD_TEXT}, "stop", hold=self.release_child)
@@ -241,16 +243,14 @@ async def browser_phase(
             await connected(page)
             await page.locator("#composer").fill(CRASH_PROMPT)
             await page.get_by_role("button", name="Send", exact=True).click()
-            dialog = approval_dialog(page)
-            await expect(dialog).to_be_visible()
-            await expect(dialog).to_contain_text(CRASH_FILE)
-            assert not (workspace / CRASH_FILE).exists() and fixture.crash_requests == 1
+            await wait_for(lambda: fixture.crash_requests or None, original, "The crash prompt never reached the model")
             async with (
                 ClientSession(headers={"Authorization": f"Bearer {registered['token']}"}) as client,
                 client.get(registered["url"] + "/api/v1/state") as response,
             ):
                 response.raise_for_status()
-                pending = (await response.json())["approvals"][0]
+                assert (await response.json())["runs"], "The crash prompt's run was not active"
+            assert not (workspace / CRASH_FILE).exists() and fixture.crash_requests == 1
             original.kill()
             await original.wait()
             await expect(page.locator(".topbar .native-connection")).to_have_text("Reconnecting…")
@@ -260,20 +260,16 @@ async def browser_phase(
             assert renewed["token"] != registered["token"] and replacement.pid != original.pid
             await connected(page)
             conversation = root_conversation(page)
-            await expect(conversation.locator('.execution-state[data-state="Interrupted"]')).to_be_visible()
             await conversation.locator('details[data-category="notices"] > summary').click()
             await expect(
                 conversation.get_by_text(re.compile("^Interrupted before the turn finished(?: —|$)"))
             ).to_be_visible()
-            await expect(dialog).to_be_hidden()
             async with (
                 ClientSession(headers={"Authorization": f"Bearer {renewed['token']}"}) as client,
-                client.post(
-                    renewed["url"] + "/api/v1/approvals/" + pending["id"],
-                    json={"run_id": pending["run_id"], "call_id": pending["call"]["call_id"], "allow": True},
-                ) as response,
+                client.get(renewed["url"] + "/api/v1/state") as response,
             ):
-                assert response.status == 409
+                response.raise_for_status()
+                assert (await response.json())["runs"] == [], "The interrupted run was resumed"
             assert not (workspace / CRASH_FILE).exists() and fixture.crash_requests == 1
             await page.screenshot(path=str(output / "python-recovered-without-replay.png"))
             gateway.terminate()
@@ -374,7 +370,7 @@ def pty_phase(
         ready = WorkspaceReady(master)
         until(lambda: ready.observe(terminal, COMPOSER_TITLE in clean()), "resized composer")
         os.write(master, b"pty batch\r")
-        until(fixture.pty_started["pty batch"].is_set, "loopback model")
+        until(fixture.started["pty batch"].is_set, "loopback model")
         active = until(lambda: call("/state")["runs"], "durable run")[0]
         for prompt in ("pty first steering", "pty second steering"):
             os.write(master, f"/steer {prompt}\r".encode())
@@ -385,47 +381,16 @@ def pty_phase(
         )
         release()
         at = len(terminal)
-        until(lambda: b"y allow" in clean(at), "actual approval prompt")
-        approved = call("/state")["approvals"][0]
-        assert not (workspace / "pty-batch-0.txt").exists()
-        decision = {"run_id": approved["run_id"], "call_id": approved["call"]["call_id"], "allow": True}
-        call(f"/approvals/{approved['id']}", decision)
-        try:
-            call(f"/approvals/{approved['id']}", decision)
-        except HTTPError as error:
-            assert error.code == 409
-        else:
-            raise AssertionError("A second approval won")
-        until(lambda: b"pty-batch-1.txt" in clean(at), "second tool")
-        assert (workspace / "pty-batch-0.txt").read_text() == "tool 0\n"
-        assert not (workspace / "pty-batch-1.txt").exists()
-        second = until(
-            lambda: [entry for entry in call("/state")["approvals"] if entry["id"] != approved["id"]],
-            "second approval",
-        )[0]
-
-        def second_pending() -> bool:
-            return any(entry["id"] == second["id"] for entry in call("/state")["approvals"])
-
-        # Ctrl+Y, not a direct API decision this time. The TUI ignores keys for
-        # 300 ms after a prompt appears (so typing cannot approve), and the screen
-        # diff may not repaint the whole prompt, so press it until the engine
-        # reports the decision. Ctrl+Y does nothing without a prompt.
-        for _ in range(10):
-            time.sleep(0.5)
-            os.write(master, b"\x19")
-            deadline = time.monotonic() + 2
-            while time.monotonic() < deadline and second_pending():
-                drain()
-            if not second_pending():
-                break
-        else:
-            raise AssertionError("Ctrl+Y never approved the second tool")
         until(
             lambda: [entry for entry in call(steering)["receipts"] if entry["status"] == "applied"][1:],
             "persistent steering at the model boundary",
         )
         until(lambda: b"both persisted steering" in clean(at), "rendered completion")
+        # Both tools ran without an approval prompt.
+        assert b"y allow" not in clean(at), "The TUI showed an approval prompt"
+        assert call("/state")["approvals"] == []
+        assert (workspace / "pty-batch-0.txt").read_text() == "tool 0\n"
+        assert (workspace / "pty-batch-1.txt").read_text() == "tool 1\n"
         assert "pty" in fixture.checked
         # Engine server logs go to its log file; none may be painted over the TUI.
         assert b" INFO: " not in clean(), "Engine logs reached the terminal"
@@ -647,7 +612,7 @@ async def main(binary: Path, output: Path, chromium: str, checks: set[str]) -> N
                     loop = asyncio.get_running_loop()
 
                     def release() -> None:
-                        loop.call_soon_threadsafe(fixture.release_pty["pty batch"].set)
+                        loop.call_soon_threadsafe(fixture.release_tools["pty batch"].set)
 
                     await asyncio.to_thread(pty_phase, binary, env, pty_workspace, registered, fixture, release, output)
                     assert owner.returncode is None, "An attached terminal stopped someone else's engine"
@@ -669,7 +634,8 @@ async def main(binary: Path, output: Path, chromium: str, checks: set[str]) -> N
         fixture.release_browser.set()
         fixture.release_child.set()
         fixture.release_pty_child.set()
-        for event in fixture.release_pty.values():
+        fixture.release_crash.set()
+        for event in fixture.release_tools.values():
             event.set()
         await runner.cleanup()
 

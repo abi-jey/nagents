@@ -96,6 +96,7 @@ def automatic_events(app: Site) -> list[dict[str, object]]:
     ]
 
 
+@pytest.mark.usefixtures("human_approvals")
 def test_opted_in_original_list_and_send_reply_without_subscribers_only_to_origin(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -166,6 +167,7 @@ def test_opted_in_original_list_and_send_reply_without_subscribers_only_to_origi
         "unknown-tool",
     ],
 )
+@pytest.mark.usefixtures("human_approvals")
 def test_auto_reply_never_grants_outside_verified_source_or_original_callable(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, case: str
 ) -> None:
@@ -404,6 +406,7 @@ def test_privileged_approval_requests_still_fail_unattended(
         assert decisions == [False] and not automatic_events(app)
 
 
+@pytest.mark.usefixtures("human_approvals")
 def test_channel_action_still_requests_interactive_approval_with_subscriber(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -512,6 +515,7 @@ def test_catalog_v1_loads_without_rewrite_then_saves_v2_policy(tmp_path: Path, m
 
 
 @pytest.mark.parametrize("change", ["callable", "parameters"])
+@pytest.mark.usefixtures("human_approvals")
 def test_executor_post_approval_validation_still_prevents_dispatch_after_automatic_notice(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, change: str
 ) -> None:
@@ -563,6 +567,7 @@ def test_policy_not_inherited_when_replacing_connector_plugin(tmp_path: Path, mo
 
 
 @pytest.mark.parametrize("change", ["opt-out", "callable"])
+@pytest.mark.usefixtures("human_approvals")
 def test_auto_reply_rechecks_live_policy_and_callable_after_awaited_ownership(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, change: str
 ) -> None:
@@ -606,6 +611,7 @@ def test_auto_reply_rechecks_live_policy_and_callable_after_awaited_ownership(
         assert not automatic_events(app) and not app.channels[0].deliveries and not invoked
 
 
+@pytest.mark.usefixtures("human_approvals")
 def test_owned_historical_session_web_followup_can_message_owner_without_subscriber(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -657,6 +663,7 @@ def test_owned_historical_session_web_followup_can_message_owner_without_subscri
 
 @pytest.mark.parametrize("voice", [False, True])
 @pytest.mark.parametrize("proof", ["owned", "copied-work", "missing-history"])
+@pytest.mark.usefixtures("human_approvals")
 def test_in_run_followup_auto_reply_requires_exact_claimed_work_and_committed_history(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, voice: bool, proof: str
 ) -> None:
@@ -758,6 +765,7 @@ def test_in_run_followup_auto_reply_requires_exact_claimed_work_and_committed_hi
                 app.client.portal.call(bridge.close)
 
 
+@pytest.mark.usefixtures("human_approvals")
 def test_child_approval_keeps_initial_inbox_receipt_after_root_followup(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -851,6 +859,7 @@ def test_child_approval_keeps_initial_inbox_receipt_after_root_followup(
         "opt-out",
     ],
 )
+@pytest.mark.usefixtures("human_approvals")
 def test_actual_scheduled_wakeup_uses_owned_session_without_inventing_ingress(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, case: str
 ) -> None:
@@ -961,6 +970,7 @@ def test_actual_scheduled_wakeup_uses_owned_session_without_inventing_ingress(
         assert not app.channels[1].deliveries
 
 
+@pytest.mark.usefixtures("human_approvals")
 def test_fabricated_background_run_without_actual_harness_producer_cannot_auto_send(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

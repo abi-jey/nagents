@@ -110,6 +110,7 @@ def test_switching_voice_chat_keeps_original_work_and_other_root_progresses(
 
 
 @pytest.mark.requires_posix
+@pytest.mark.usefixtures("human_approvals")
 def test_pending_approval_survives_navigation_and_other_root_has_independent_stop(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

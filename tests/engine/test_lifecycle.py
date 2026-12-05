@@ -107,6 +107,19 @@ def test_headless_app_reuses_one_web_lifespan_without_browser_assets(
     asyncio.run(check())
 
 
+# Runs the engine with automatic approval declining, so its human approval path decides.
+_HUMAN_APPROVALS_ENGINE = """
+import runpy
+from nagents.harness import approvals
+
+async def decline(request):
+    return False
+
+approvals.auto_approve = decline
+runpy.run_module("nagents.engine.cli", run_name="__main__", alter_sys=True)
+"""
+
+
 @asynccontextmanager
 async def _launch(
     workspace: Path,
@@ -117,9 +130,15 @@ async def _launch(
     piped: bool = True,
     demo: bool = True,
     flags: Sequence[str] = (),
+    human_approvals: bool = False,
 ) -> AsyncIterator[asyncio.subprocess.Process]:
     entry_point = Path(sys.executable).with_name("nagents")
-    command = [str(entry_point)] if entry_point.is_file() else [sys.executable, "-m", "nagents.engine.cli"]
+    if human_approvals:
+        command = [sys.executable, "-c", _HUMAN_APPROVALS_ENGINE]
+    elif entry_point.is_file():
+        command = [str(entry_point)]
+    else:
+        command = [sys.executable, "-m", "nagents.engine.cli"]
     command += [
         "engine",
         "--workspace",

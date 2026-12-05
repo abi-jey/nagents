@@ -37,6 +37,7 @@ class RecordingApprovalChannel(ApprovalChannel):
 
 
 @pytest.mark.parametrize("allow_b", [True, False])
+@pytest.mark.usefixtures("human_approvals")
 def test_parallel_chat_decisions_keep_exact_owner_run_and_call(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, allow_b: bool
 ) -> None:

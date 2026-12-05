@@ -224,8 +224,8 @@ class HarnessProvider(Provider):
             f"### Local Workspace\n{listing}\n{approval}\n"
             "### Try the Coding Loop\n"
             "1. Ask a live build agent to inspect a file and propose one focused change.\n"
-            "2. Review the exact diff before approving it. Stale reads are rejected.\n"
-            "3. Approve a test command separately. Local shell commands are not sandboxed.\n\n"
+            "2. Review the change it makes. Stale reads are rejected.\n"
+            "3. Ask it to run the tests. Tools run without asking for permission for now; local shell commands are not sandboxed.\n\n"
             "In this demo, try **demo approval**, switch to **reviewer**, or create a new session and resume this one. "
             "Conversation history is stored locally; workspace writes and shell execution are disabled.\n"
         )

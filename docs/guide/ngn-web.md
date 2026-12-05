@@ -640,6 +640,8 @@ a later deletion of the same session. See the [Trash API contract](#trash-api-co
   losing that subscription does not cancel server-owned queued work. Use **Stop
   run** to cancel an active run; server shutdown joins its owned work. Pending
   approvals fail closed, and completed actions are **not rolled back**.
+- Tool operations are approved automatically for now, so the browser shows no
+  approval prompts.
 - Approvals apply to an exact run, call ID, and fresh approval nonce. Only the
   active pending approval may be decided; stale, duplicate, or unknown decisions
   fail. **Allow once** approves that invocation. **Always allow this tool** also

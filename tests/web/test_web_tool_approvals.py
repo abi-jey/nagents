@@ -82,6 +82,24 @@ async def finish(stream: LiveStream) -> None:
     await asyncio.wait_for(stream.task, HANG_GUARD)
 
 
+def test_tools_run_without_an_approval_prompt_by_default(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        async with client_app(tmp_path, config=config_for(tmp_path)) as (app, client, headers, harnesses):
+            harness = harnesses[0]
+            harness.agent.register_tool(example)
+            stream = real_stream(app, headers, harness, ["example", "example"])
+            events = await stream.run_to_completion()
+            await asyncio.wait_for(stream.task, HANG_GUARD)
+            assert not [event for event in events if event.get("event") == "approval"]
+            results = {event["id"]: event["result"] for event in events if event.get("event") == "tool_result"}
+            assert results == {"call-0": "executed:0", "call-1": "executed:1"}
+            assert [event["status"] for event in events if event.get("event") == "run_finished"] == ["completed"]
+            assert (await client.get("/api/tools", headers=headers)).json()["tool_approvals"] == []
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.usefixtures("human_approvals")
 def test_allow_once_reasks_and_deny_never_saves_permission(tmp_path: Path) -> None:
     async def scenario() -> None:
         async with client_app(tmp_path, config=config_for(tmp_path)) as (app, client, headers, harnesses):
@@ -105,6 +123,7 @@ def test_allow_once_reasks_and_deny_never_saves_permission(tmp_path: Path) -> No
     asyncio.run(scenario())
 
 
+@pytest.mark.usefixtures("human_approvals")
 def test_allow_tool_persists_only_exact_tool_and_can_be_revoked(tmp_path: Path) -> None:
     async def scenario() -> None:
         async with client_app(tmp_path, config=config_for(tmp_path)) as (app, client, headers, harnesses):
@@ -160,6 +179,7 @@ def test_allow_tool_persists_only_exact_tool_and_can_be_revoked(tmp_path: Path) 
     asyncio.run(scenario())
 
 
+@pytest.mark.usefixtures("human_approvals")
 def test_changed_definition_or_permissions_cannot_receive_pending_grant(tmp_path: Path) -> None:
     async def scenario() -> None:
         async with client_app(tmp_path, config=config_for(tmp_path)) as (app, client, headers, harnesses):
@@ -186,6 +206,7 @@ def test_changed_definition_or_permissions_cannot_receive_pending_grant(tmp_path
     asyncio.run(scenario())
 
 
+@pytest.mark.usefixtures("human_approvals")
 def test_saved_grant_never_overrides_reviewer_disabled_tools_or_other_workspace(tmp_path: Path) -> None:
     async def scenario() -> None:
         async with client_app(tmp_path, config=config_for(tmp_path)) as (app, client, headers, harnesses):
@@ -213,6 +234,7 @@ def test_saved_grant_never_overrides_reviewer_disabled_tools_or_other_workspace(
     asyncio.run(scenario())
 
 
+@pytest.mark.usefixtures("human_approvals")
 def test_dynamic_registration_does_not_inherit_grant_after_restart_or_replacement(tmp_path: Path) -> None:
     async def scenario() -> None:
         async with client_app(tmp_path, config=config_for(tmp_path)) as (app, client, headers, harnesses):
@@ -265,6 +287,7 @@ def test_builtin_permission_survives_restart_but_not_same_name_plugin(tmp_path: 
     asyncio.run(scenario())
 
 
+@pytest.mark.usefixtures("human_approvals")
 def test_failed_storage_does_not_approve_call_and_once_remains_available(tmp_path: Path) -> None:
     async def scenario() -> None:
         async with client_app(tmp_path, config=config_for(tmp_path)) as (app, client, headers, harnesses):
@@ -287,6 +310,7 @@ def test_failed_storage_does_not_approve_call_and_once_remains_available(tmp_pat
 
 
 @pytest.mark.parametrize("terminal", ["cancelled", "expired"])
+@pytest.mark.usefixtures("human_approvals")
 def test_cancelled_or_expired_approval_cannot_save_a_grant(tmp_path: Path, terminal: str) -> None:
     async def scenario() -> None:
         async with client_app(tmp_path, config=config_for(tmp_path)) as (app, client, headers, harnesses):
@@ -310,6 +334,7 @@ def test_cancelled_or_expired_approval_cannot_save_a_grant(tmp_path: Path, termi
     asyncio.run(scenario())
 
 
+@pytest.mark.usefixtures("human_approvals")
 def test_reloaded_plugin_approval_binds_advertised_generation_not_new_source(tmp_path: Path) -> None:
     extension = tmp_path / "reloadable.py"
 

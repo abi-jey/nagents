@@ -98,6 +98,7 @@ def test_cold_snapshot_has_complete_ordered_user_tool_task_output_and_partial_te
         assert app.state.active is not None and not app.state.active.task.done()
 
 
+@pytest.mark.usefixtures("human_approvals")
 def test_same_session_hydration_preserves_pending_live_approval(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

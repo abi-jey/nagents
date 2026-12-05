@@ -32,6 +32,7 @@ async def parent_replacement(path: str, content: str) -> str:
 
 @pytest.mark.requires_posix
 @pytest.mark.parametrize("changed", ["activation", "depth"])
+@pytest.mark.usefixtures("human_approvals")
 def test_child_permission_rejects_stale_identity_and_ignores_parent_replacement(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, changed: str
 ) -> None:
@@ -86,6 +87,7 @@ def test_child_permission_rejects_stale_identity_and_ignores_parent_replacement(
 
 @pytest.mark.requires_posix
 @pytest.mark.parametrize("owner", ["child", "activation"])
+@pytest.mark.usefixtures("human_approvals")
 def test_cancelling_child_cannot_save_permission_before_answer_wait(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, owner: str
 ) -> None:

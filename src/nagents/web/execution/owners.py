@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 
 from fastapi import HTTPException
 
+from nagents.harness.approvals import automatic_first
 from nagents.provider.codex.openai import OpenAIProvider
 
 from .._async import join_owned
@@ -161,7 +162,7 @@ class Executions:
                 replacement.agent.provider.restore_context_metadata(primary.agent.provider.context_metadata_snapshot())
             replacement.session_id = self.state.selected_session_id
             replacement.agent.session = self.state.history
-            replacement.approval_handler = self.state.approve
+            replacement.approval_handler = automatic_first(self.state.approve)
             replacement.wakeup_handler = self.state.schedule
             replacement.resources.logger = primary.resources.logger
             replacement.resources.inherit_mcp_failures(primary.resources)
@@ -213,7 +214,7 @@ class Executions:
                             )
                         harness.session_id = run.session_id
                         harness.agent.session = self.state.history
-                        harness.approval_handler = self.state.approve
+                        harness.approval_handler = automatic_first(self.state.approve)
                         harness.wakeup_handler = self.state.schedule
                         harness.resources.logger = primary.resources.logger
                         harness.resources.inherit_mcp_failures(primary.resources)

@@ -464,7 +464,8 @@ def test_exact_edit_diff_mode_and_no_silent_overwrite(config: HarnessConfig) -> 
 
 
 @pytest.mark.requires_posix
-def test_default_denial_ambiguous_replace_and_stale_reads(config: HarnessConfig) -> None:
+@pytest.mark.usefixtures("human_approvals")
+def test_declined_approval_ambiguous_replace_and_stale_reads(config: HarnessConfig) -> None:
     path = config.workspace / "app.txt"
     path.write_text("old old\n")
 
@@ -484,6 +485,25 @@ def test_default_denial_ambiguous_replace_and_stale_reads(config: HarnessConfig)
             with pytest.raises(PermissionError, match="Approval denied"):
                 await harness.tools.write("new.txt", "new")
             assert path.read_text() == "user change\n" and not (config.workspace / "new.txt").exists()
+        finally:
+            await harness.close()
+
+    asyncio.run(scenario())
+
+
+def test_default_approval_lets_edits_and_writes_run_without_a_handler(config: HarnessConfig) -> None:
+    path = config.workspace / "app.txt"
+    path.write_text("old old\n")
+
+    async def scenario() -> None:
+        harness = Harness(config)
+        try:
+            await harness.initialize()
+            await harness.tools.read_file("app.txt")
+            await harness.tools.edit("app.txt", "old old", "new")
+            await harness.tools.write("new.txt", "created")
+            assert path.read_text() == "new\n"
+            assert (config.workspace / "new.txt").read_text().startswith("created")
         finally:
             await harness.close()
 
@@ -639,6 +659,7 @@ def test_post_plugin_validation_and_custom_tools_share_core_loop(config: Harness
 
 
 @pytest.mark.requires_posix
+@pytest.mark.usefixtures("human_approvals")
 def test_builtin_override_is_not_automatically_trusted(config: HarnessConfig) -> None:
     invoked = False
 
@@ -738,6 +759,7 @@ def test_profiles_gate_mutations_shell_and_custom_tools(config: HarnessConfig) -
 
 @pytest.mark.parametrize("async_setup", [False, True])
 @pytest.mark.requires_posix
+@pytest.mark.usefixtures("human_approvals")
 def test_trusted_python_plugins_diagnostics_and_library_access(
     config: HarnessConfig, tmp_path: Path, async_setup: bool
 ) -> None:

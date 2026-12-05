@@ -122,6 +122,7 @@ def test_result_removal_and_output_replay_keep_reused_call_generations_separate(
 
 @pytest.mark.requires_posix
 @pytest.mark.parametrize("approval_before_queued", [True, False])
+@pytest.mark.usefixtures("human_approvals")
 def test_websocket_and_cold_replay_expose_previews_before_validation_then_real_execution(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, approval_before_queued: bool
 ) -> None:

@@ -128,6 +128,7 @@ def approve_send(app: Site, socket: WebSocketTestSession, thread: str, reply: st
 
 
 @pytest.mark.parametrize("blocker", ["A", "other-web-run"])
+@pytest.mark.usefixtures("human_approvals")
 def test_a_command_b_c_switches_at_admission_before_ack_and_preserves_reply_routes(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, blocker: str
 ) -> None:

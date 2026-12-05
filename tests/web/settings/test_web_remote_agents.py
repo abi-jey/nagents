@@ -862,6 +862,7 @@ def test_restricted_metadata_schedule_never_connects_to_remote_agent(
     asyncio.run(scenario())
 
 
+@pytest.mark.usefixtures("human_approvals")
 def test_remote_configure_approval_keeps_the_model_call_id_and_one_history_pair(tmp_path: Path) -> None:
     async def scenario() -> None:
         async with client_app(tmp_path, config=config(tmp_path)) as (app, client, headers, harnesses):

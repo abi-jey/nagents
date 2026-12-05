@@ -1,7 +1,8 @@
 """Browser steering checks against the Python engine, used by python_engine_smoke.py.
 
 A loopback-only two-tool model proves Enter steers and Ctrl+Enter queues in
-real Chromium (desktop and touch), with approvals before model continuation.
+real Chromium (desktop and touch). Tools run without an approval prompt, and
+steering reaches the model only after the complete tool batch.
 """
 
 from __future__ import annotations
@@ -10,12 +11,13 @@ import asyncio
 import json
 import re
 import threading
+from contextlib import suppress
 from pathlib import Path
 from uuid import uuid4
 
 from aiohttp import web
 from playwright.async_api import Browser, Locator, Page, expect
-from smoke_support import approval_dialog, connected, new_mobile_session, ready, require, root_conversation
+from smoke_support import approval_dialog, connected, new_mobile_session, ready, require
 
 
 class Fixture:
@@ -24,8 +26,9 @@ class Fixture:
         self.checked: set[str] = set()
         self.browser_batch = asyncio.Event()
         self.release_browser = asyncio.Event()
-        self.pty_started = {prompt: threading.Event() for prompt in ("pty batch", "pty cancel")}
-        self.release_pty = {prompt: asyncio.Event() for prompt in self.pty_started}
+        held = ("browser batch", "browser cancel", "pty batch", "pty cancel")
+        self.started = {prompt: threading.Event() for prompt in held}
+        self.release_tools = {prompt: asyncio.Event() for prompt in held}
 
     async def handle(self, request: web.Request) -> web.StreamResponse:
         if request.method == "GET":
@@ -33,12 +36,11 @@ class Fixture:
         messages = (await request.json())["messages"]
         self.requests.append(messages)
         prompt = messages[-1].get("content", "")
-        if prompt in {"browser batch", "browser cancel", "pty batch", "pty cancel"}:
-            if prompt in self.pty_started:
-                # Let the TUI steer while the composer owns input. The approval
-                # panel deliberately won't accept composer commands.
-                self.pty_started[prompt].set()
-                await self.release_pty[prompt].wait()
+        if prompt in self.started:
+            # Hold the tool batch so clients can steer the active run. Tools
+            # run without an approval prompt as soon as the batch arrives.
+            self.started[prompt].set()
+            await self.release_tools[prompt].wait()
             prefix = prompt.replace(" ", "-")
             delta = {
                 "tool_calls": [
@@ -77,13 +79,15 @@ class Fixture:
                 "stop",
             )
         response = web.StreamResponse(headers={"Content-Type": "text/event-stream"})
-        await response.prepare(request)
-        for part in [
-            {"index": 0, "delta": delta, "finish_reason": None},
-            {"index": 0, "delta": {}, "finish_reason": reason},
-        ]:
-            await response.write(("data: " + json.dumps({"choices": [part]}) + "\n\n").encode())
-        await response.write(b"data: [DONE]\n\n")
+        # A stopped run closes its held request before the reply is released.
+        with suppress(ConnectionResetError):
+            await response.prepare(request)
+            for part in [
+                {"index": 0, "delta": delta, "finish_reason": None},
+                {"index": 0, "delta": {}, "finish_reason": reason},
+            ]:
+                await response.write(("data: " + json.dumps({"choices": [part]}) + "\n\n").encode())
+            await response.write(b"data: [DONE]\n\n")
         return response
 
 
@@ -99,15 +103,9 @@ async def receipt_status(page: Page, status: str, count: int) -> Locator:
     return panel
 
 
-async def defer_browser_approval(page: Page, *, touch: bool = False) -> None:
-    dialog = approval_dialog(page)
-    later = dialog.get_by_role("button", name="Review later", exact=True)
-    if touch:
-        await later.tap()
-    else:
-        await later.click()
-    await expect(dialog).to_be_hidden()
-    await expect(page.get_by_role("button", name="Review pending approval", exact=True)).to_be_visible()
+async def held(fixture: Fixture, prompt: str) -> None:
+    started = await asyncio.to_thread(fixture.started[prompt].wait, 15)
+    require(started, f"The model never received {prompt!r}")
 
 
 async def steer_browser(page: Page, text: str, *, touch: bool = False) -> None:
@@ -127,13 +125,6 @@ async def steer_browser(page: Page, text: str, *, touch: bool = False) -> None:
         await expect(composer).to_be_focused()
 
 
-async def reopen_browser_approval(page: Page, path: str) -> Locator:
-    await page.get_by_role("button", name="Review pending approval", exact=True).click()
-    dialog = approval_dialog(page)
-    await expect(dialog.get_by_role("region", name="Proposed change", exact=True)).to_contain_text(f"+++ b/{path}")
-    return dialog
-
-
 async def browser_checks(browser: Browser, url: str, workspace: Path, fixture: Fixture, output: Path) -> None:
     errors: list[str] = []
     context = await browser.new_context(viewport={"width": 1280, "height": 980})
@@ -148,29 +139,19 @@ async def browser_checks(browser: Browser, url: str, workspace: Path, fixture: F
         await composer.fill("browser batch")
         await expect(page.get_by_role("button", name="Send", exact=True)).to_be_enabled()
         await composer.press("Enter")
-        await defer_browser_approval(page)
+        await held(fixture, "browser batch")
         for text in ["browser first steering", "browser second steering"]:
             await steer_browser(page, text)
         await receipt_status(page, "Pending", 2)
-        require(len(fixture.requests) == 1, "Steering made a model request before either tool approval")
-        require(not (workspace / "browser-batch-0.txt").exists(), "First native tool ran without approval")
-        require(not (workspace / "browser-batch-1.txt").exists(), "Second native tool ran without approval")
-        dialog = await reopen_browser_approval(page, "browser-batch-0.txt")
-        await page.screenshot(path=str(output / "browser-pending-first-approval.png"))
-        allow = dialog.get_by_role("button", name="Allow once", exact=True)
-        await allow.click()
-        await expect(dialog.get_by_role("region", name="Proposed change", exact=True)).to_contain_text(
-            "+++ b/browser-batch-1.txt"
-        )
-        await receipt_status(page, "Pending", 2)
-        require((workspace / "browser-batch-0.txt").read_text() == "tool 0\n", "First native result missing")
-        require(not (workspace / "browser-batch-1.txt").exists(), "Second tool skipped its approval")
-        require(len(fixture.requests) == 1, "Steering was injected between native tools")
-        await page.screenshot(path=str(output / "browser-pending-second-approval.png"))
-        await allow.click()
+        require(len(fixture.requests) == 1, "Steering made a model request before the tool batch")
+        await page.screenshot(path=str(output / "browser-pending-steering.png"))
+        fixture.release_tools["browser batch"].set()
+        # The fixture checks that steering follows both tool results.
         await asyncio.wait_for(fixture.browser_batch.wait(), 15)
         receipts = await receipt_status(page, "Applied", 2)
-        require((workspace / "browser-batch-1.txt").read_text() == "tool 1\n", "Second persisted native result missing")
+        await expect(approval_dialog(page)).to_be_hidden()
+        require((workspace / "browser-batch-0.txt").read_text() == "tool 0\n", "First native result missing")
+        require((workspace / "browser-batch-1.txt").read_text() == "tool 1\n", "Second native result missing")
         await expect(receipts).to_contain_text("not proof of model consumption")
         await composer.fill("ordinary next-run FIFO")
         await composer.press("Control+Enter")
@@ -208,17 +189,16 @@ async def browser_checks(browser: Browser, url: str, workspace: Path, fixture: F
         await expect(composer).to_have_value("local Return\n")
         await composer.fill("browser cancel")
         await page.get_by_role("button", name="Send", exact=True).tap()
-        await defer_browser_approval(page, touch=True)
+        await held(fixture, "browser cancel")
         await steer_browser(page, "never offered on Stop", touch=True)
         await receipt_status(page, "Pending", 1)
         await composer.fill("newer unsent draft")
         await page.locator(".chat-composer").get_by_role("button", name="Stop run", exact=True).tap()
-        await expect(root_conversation(page).locator('.execution-state[data-state="Cancelled"]')).to_have_count(2)
         await ready(page)
         await receipt_status(page, "Undelivered", 1)
         await expect(composer).to_have_value("newer unsent draft")
         await expect(composer).to_be_focused()
-        require(not (workspace / "browser-cancel-0.txt").exists(), "Stop executed an unapproved tool")
+        require(not (workspace / "browser-cancel-0.txt").exists(), "A tool ran after Stop")
         await page.screenshot(path=str(output / "touch-stop-undelivered.png"))
         await page.reload()
         await connected(page)

@@ -94,7 +94,7 @@ For a real model, select a named connection in `providers.json`, set its referen
 environment variable, and run through the same environment, for example
 `poetry run ngn run --provider-id my-connection --model MODEL_ID "your prompt"`.
 Use `ngn run --json "your prompt"` for headless integration, or `ngn serve` for
-the browser client. Non-interactive approvals fail closed. Use `--agent` to
+the browser client. Tool operations are approved automatically for now. Use `--agent` to
 select a configured profile; `assistant` is the default. Delegation never
 exceeds the parent's permissions and defaults to depth two (root 0, child 1,
 grandchild 2).

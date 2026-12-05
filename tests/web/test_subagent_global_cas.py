@@ -118,6 +118,7 @@ def test_external_global_revision_invalidates_workspace_proposal_and_refreshes_i
     asyncio.run(scenario())
 
 
+@pytest.mark.usefixtures("human_approvals")
 def test_idle_root_usage_remains_visible_without_relabeling_another_root_budget(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
