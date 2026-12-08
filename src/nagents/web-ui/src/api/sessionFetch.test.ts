@@ -1,7 +1,34 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { request, requestBinary } from "./client.js";
+import { sessionFetch } from "./sessionFetch.js";
 import { channelRequest } from "../features/channels/transport.js";
+
+test("only writes override the document referrer policy to preserve the same-origin Origin header", async t => {
+  const fetcher = t.mock.method(globalThis, "fetch", async (_path: string, _init: RequestInit) => Response.json({}));
+  const signal = new AbortController().signal;
+  await request("messages", "test", { prompt: "hello" });
+  await requestBinary("uploads", "test", new Blob(), {}, signal);
+  await request("channels/test", "test", {}, signal, "PUT");
+  await request("channels/test", "test", {}, signal, "DELETE");
+  await request("sessions");
+  await sessionFetch("/api/sessions", { method: "HEAD" });
+
+  const options = fetcher.mock.calls.map(call => {
+    const init = call.arguments[1];
+    assert.ok(init);
+    return init;
+  });
+  assert.deepEqual(options.map(init => [init.method, init.referrerPolicy]), [
+    ["POST", "same-origin"], ["POST", "same-origin"], ["PUT", "same-origin"], ["DELETE", "same-origin"],
+    ["GET", undefined], ["HEAD", undefined],
+  ]);
+  for (const init of options.slice(0, 4)) {
+    assert.equal(init.mode, "same-origin");
+    assert.equal(init.credentials, "same-origin");
+    assert.equal(init.redirect, "error");
+  }
+});
 
 test("only expired workspace sessions navigate, once, without replaying writes", { timeout: 3000 }, async t => {
   const destinations: string[] = [];
