@@ -3,7 +3,11 @@
 let leaving: Promise<never> | undefined;
 
 export async function sessionFetch(path: string, init: RequestInit): Promise<Response> {
-  const response = await fetch(path, init);
+  const method = (init.method ?? "GET").toUpperCase();
+  // The document's no-referrer policy makes WebKit send Origin: null on
+  // writes. Keep the origin check intact and send no referrer to other sites.
+  const response = await fetch(path, method === "GET" || method === "HEAD"
+    ? init : { ...init, referrerPolicy: "same-origin" });
   if (response.status !== 401 || typeof window === "undefined" ||
       !response.headers.get("content-type")?.includes("application/json")) return response;
 
