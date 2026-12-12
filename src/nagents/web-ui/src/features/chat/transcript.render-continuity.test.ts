@@ -48,6 +48,7 @@ function fixture() {
   const renderElement = (element: ReactNode) => act(async () => root.render(element));
   const render = (entries: Entry[], options: {
     appearance?: ChatAppearance;
+    activeRunId?: string;
     renderTask?: (thread: TaskThread) => ReactNode;
   } = {}) => act(async () => root.render(createElement(Conversation, {
     entries,
@@ -364,6 +365,49 @@ test("empty completion leaves no marker and later canonical history reveals its 
   } finally { await ui.close(); }
 });
 
+test("the wait indicator hands off to actual text, reasoning or tools and never replays from history", async () => {
+  const ui = fixture();
+  const chat = new LiveSessions();
+  const input = { session_id: "root", prompt: "Check status", message_id: "message" };
+  let cursor = 0;
+  const send = (record: WireEvent) => chat.receive({ type: "event", epoch: "one", cursor: ++cursor, session_id: "root",
+    record: { run_id: "run", ...record } });
+  const render = () => ui.render(chat.get("root").entries, { activeRunId: chat.get("root").activeRun?.id, appearance: defaultAppearance });
+  const status = () => ui.container.querySelector(".turn-progress")?.textContent;
+  const metadata = { event: "response_metadata", response_id: "r", response_session_id: "root", round_number: 0,
+    revision: 1, status: "thinking", summary: "", history_id: "" };
+  try {
+    chat.enqueue(input);
+    await render();
+    assert.equal(status(), undefined, "queued input is not yet running");
+    send({ event: "run_started", message_id: input.message_id });
+    await render();
+    assert.equal(status(), "Preparing");
+    send({ event: "user_message", text: input.prompt, message_id: input.message_id, history_id: "1" });
+    send(metadata);
+    await render();
+    assert.equal(status(), "Thinking");
+    await ui.render(chat.get("root").entries);
+    assert.equal(status(), undefined, "a disconnected or historical view has no live indicator");
+    send({ ...metadata, summary: "Checking the status", revision: 2 });
+    await render();
+    assert.equal(status(), undefined);
+    send({ ...metadata, response_id: "next", round_number: 1 });
+    send({ event: "tool_call_progress", generation_id: "generation", index: 0, status: "streaming", name: "search" });
+    await render();
+    assert.equal(status(), undefined);
+    assert.equal(ui.container.querySelector(".chat-activity-state")?.textContent, "Preparing");
+    send({ event: "tool_result", generation_id: "generation", index: 0, name: "search", result: "ok" });
+    send({ ...metadata, response_id: "final", round_number: 2 });
+    await render();
+    assert.equal(status(), "Thinking");
+    send({ event: "text_chunk", response_id: "final", response_session_id: "root", chunk: "Ready" });
+    await render();
+    assert.equal(status(), undefined);
+    assert.match(ui.container.textContent!, /Ready/);
+  } finally { await ui.close(); }
+});
+
 test("approval-forced visibility is sticky for a tool under hidden activity appearance", async () => {
   const ui = fixture();
   let entries: Entry[] = [];
@@ -381,6 +425,7 @@ test("approval-forced visibility is sticky for a tool under hidden activity appe
     const row = ui.container.querySelector<HTMLElement>("article.entry.tool");
     assert.ok(row, "a required approval must reveal the hidden tool record");
     assert.equal(row.querySelector(".execution-state")?.textContent, "Needs approval");
+    assert.equal(row.querySelector<HTMLDetailsElement>(".tool-record")?.open, false);
 
     entries = appendEvent(entries, { event: "approval_closed", run_id: "run", approval_id: "approval", decision: "allow" });
     await ui.render(entries, { appearance });
@@ -394,58 +439,64 @@ test("approval-forced visibility is sticky for a tool under hidden activity appe
   } finally { await ui.close(); }
 });
 
-test("grouped approval activity stays open through completion until the user collapses it", async () => {
+test("an approval flags the group without expanding it or its tool, even after completion", async () => {
   const ui = fixture();
-  let entries: Entry[] = [];
-  const call = { event: "tool_call" as const, run_id: "run", id: "approval-call", name: "lookup", arguments: { query: "x" } };
-  const closeByUser = async (element: HTMLDetailsElement) => act(async () => {
-    element.open = false;
+  const call = appendEvent([], { event: "tool_call", run_id: "run", id: "approval-call", name: "lookup", arguments: { query: "x" } });
+  const pending = appendEvent(call, {
+    event: "approval", run_id: "run", id: "approval-call", tool: "lookup", approval_id: "approval-grouped", arguments: { query: "x" },
+  });
+  const allowed = appendEvent(pending, { event: "approval_closed", run_id: "run", approval_id: "approval-grouped", decision: "allow" });
+  const done = appendEvent(allowed, { event: "tool_result", run_id: "run", id: "approval-call", result: "Done" });
+  const render = (entries: Entry[]) => ui.render(entries, { appearance: defaultAppearance });
+  try {
+    await render(call);
+    const group = ui.container.querySelector<HTMLDetailsElement>('details.chat-activity-group[data-category="tools"]')!;
+    const details = ui.container.querySelector<HTMLDetailsElement>("details.tool-record")!;
+    for (const entries of [pending, allowed, done]) {
+      await render(entries);
+      assert.equal(ui.container.querySelector(".chat-activity-group"), group);
+      assert.equal(ui.container.querySelector(".tool-record"), details);
+      assert.equal(group.open, false);
+      assert.equal(details.open, false);
+      if (entries === pending) assert.equal(group.querySelector('[role="status"]')?.textContent, "Needs attention");
+    }
+    assert.equal(group.dataset.state, "Done");
+  } finally { await ui.close(); }
+});
+
+test("manual disclosure choices survive approval updates and reset with the transcript", async () => {
+  const ui = fixture();
+  const pending = appendEvent([], {
+    event: "approval", run_id: "run", call_id: "call", tool: "shell", approval_id: "approval", arguments: { command: "pwd" },
+  });
+  const render = (entries: Entry[]) => ui.render(entries, { appearance: defaultAppearance });
+  const group = () => ui.container.querySelector<HTMLDetailsElement>(".chat-activity-group")!;
+  const details = () => ui.container.querySelector<HTMLDetailsElement>(".tool-record")!;
+  const toggle = (element: HTMLDetailsElement) => act(async () => {
+    element.open = !element.open;
     element.dispatchEvent(new ui.dom.window.Event("toggle"));
   });
   try {
-    entries = appendEvent(entries, call);
-    entries = appendEvent(entries, {
-      event: "approval", run_id: "run", id: "approval-call", tool: "lookup", approval_id: "approval-grouped", arguments: call.arguments,
-    });
-    await ui.render(entries, { appearance: defaultAppearance });
-    const group = ui.container.querySelector<HTMLDetailsElement>('details.chat-activity-group[data-category="tools"]');
-    const tool = ui.container.querySelector<HTMLElement>('article.entry.tool');
-    const details = ui.container.querySelector<HTMLDetailsElement>("details.execution-record.tool-record");
-    assert.ok(group?.open, "approval-required activity should auto-open its grouped parent");
-    assert.ok(tool);
-    assert.ok(details?.open, "approval-required tool details should auto-open");
+    await render(pending);
+    await toggle(group());
+    assert.equal(details().open, false, "opening the group does not open the inspector");
+    await toggle(details());
+    const allowed = appendEvent(pending, { event: "approval_closed", run_id: "run", approval_id: "approval", decision: "allow" });
+    await render(allowed);
+    assert.equal(group().open, true);
+    assert.equal(details().open, true);
+    await toggle(details());
+    await toggle(group());
+    await render(appendEvent(allowed, { event: "tool_output", run_id: "run", id: "call", text: "Late diagnostic output" }));
+    assert.equal(group().open, false);
+    assert.equal(details().open, false);
 
-    entries = appendEvent(entries, { event: "approval_closed", run_id: "run", approval_id: "approval-grouped", decision: "allow" });
-    await ui.render(entries, { appearance: defaultAppearance });
-    entries = appendEvent(entries, { event: "tool_result", run_id: "run", id: "approval-call", result: "Done" });
-    await ui.render(entries, { appearance: defaultAppearance });
-    assert.equal(ui.container.querySelector('details.chat-activity-group[data-category="tools"]'), group);
-    assert.equal(ui.container.querySelector('article.entry.tool'), tool);
-    assert.equal(group.open, true, "resolution must not close the auto-expanded group");
-    assert.equal(details.open, true, "resolution must not close the auto-expanded tool details");
-
-    await closeByUser(group);
-    await closeByUser(details);
-    assert.equal(group.open, false);
-    assert.equal(details.open, false);
-    entries = appendEvent(entries, { event: "tool_output", run_id: "run", id: "approval-call", text: "Late diagnostic output" });
-    await ui.render(entries, { appearance: defaultAppearance });
-    assert.equal(ui.container.querySelector('details.chat-activity-group[data-category="tools"]'), group);
-    assert.equal(ui.container.querySelector('article.entry.tool'), tool);
-    assert.equal(group.open, false, "an explicit user collapse stays closed through later activity");
-    assert.equal(details.open, false, "an explicit user collapse stays closed through later activity");
-
-    entries = [];
-    await ui.render(entries, { appearance: defaultAppearance });
-    entries = appendEvent(entries, call);
-    entries = appendEvent(entries, {
-      event: "approval", run_id: "run", id: "approval-call", tool: "lookup", approval_id: "approval-grouped", arguments: call.arguments,
-    });
-    await ui.render(entries, { appearance: defaultAppearance });
-    const resetGroup = ui.container.querySelector<HTMLDetailsElement>('details.chat-activity-group[data-category="tools"]');
-    const resetDetails = ui.container.querySelector<HTMLDetailsElement>("details.execution-record.tool-record");
-    assert.ok(resetGroup?.open, "an empty-list reset must clear stale manual collapse for a reused group key");
-    assert.ok(resetDetails?.open, "an empty-list reset must clear stale manual collapse for a reused tool key");
+    await toggle(group());
+    await toggle(details());
+    await render([]);
+    await render(pending);
+    assert.equal(group().open, false, "a replayed approval starts with a fresh group");
+    assert.equal(details().open, false, "a replayed approval starts with a fresh inspector");
   } finally { await ui.close(); }
 });
 

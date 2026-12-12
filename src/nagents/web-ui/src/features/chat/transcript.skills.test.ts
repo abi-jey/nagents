@@ -115,10 +115,12 @@ test("skill browsing refreshes on focus, picker opening and run completion with 
   function Harness({ prompt = "", run = "" }: { prompt?: string; run?: string }) { current = useSkills("token", "root", "assistant", prompt, run); return null; }
   try {
     await act(async () => view.root.render(createElement(Harness))); assert.equal(calls, 1);
-    await act(async () => view.root.render(createElement(Harness, { prompt: "/" }))); assert.equal(calls, 2);
+    await act(async () => view.root.render(createElement(Harness, { run: "running" })));
+    assert.equal(calls, 1, "sending a message does not start another catalog scan");
+    assert.equal(current.items[0].name, "revision-1");
+    await act(async () => view.root.render(createElement(Harness, { prompt: "/", run: "running" }))); assert.equal(calls, 2);
     await act(async () => view.dom.window.dispatchEvent(new view.dom.window.Event("focus"))); assert.equal(calls, 3);
-    await act(async () => view.root.render(createElement(Harness, { prompt: "/", run: "running" })));
-    await act(async () => view.root.render(createElement(Harness, { prompt: "/", run: "" }))); assert.equal(calls, 5);
+    await act(async () => view.root.render(createElement(Harness, { prompt: "/", run: "" }))); assert.equal(calls, 4);
     fails = true; await act(async () => current.refresh()); assert.match(current.error, /Could not load skills/); assert.deepEqual(current.items, []);
     fails = false; enabled = false; await act(async () => current.refresh());
     assert.equal(current.catalog?.enabled, false); assert.deepEqual(current.items, []); assert.equal(current.error, "");

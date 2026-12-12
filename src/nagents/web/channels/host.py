@@ -11,6 +11,7 @@ from contextlib import suppress
 from copy import deepcopy
 from functools import partial
 from threading import Lock
+from types import MethodType
 from typing import TYPE_CHECKING
 
 from fastapi import HTTPException
@@ -214,6 +215,18 @@ class ChannelHost:
         self.state.harness.agent.plugins.append(self.instructions)
         self.tools.extend(self.management.register_tools())
         self.state.harness.agent.plugins.append(self.management)
+
+    def owns_configuration_reader(self, definition: ToolDefinition) -> bool:
+        function = definition.func
+        return (
+            definition.name == "channel_configuration"
+            and type(self.management) is ChannelManagement
+            and self.management.host is self
+            and isinstance(function, MethodType)
+            and function.__self__ is self.management
+            and function.__func__ is ChannelManagement.channel_configuration
+            and any(tool is definition for tool in self.tools)
+        )
 
     def update_tools(self) -> None:
         # Clear the previously published view before constructing/checking a new
@@ -812,6 +825,7 @@ class ChannelHost:
         previous: dict[str, str] = {}
         while not self.closed:
             try:
+                await self.state.executions.expire_warm()
                 await self.store._transaction(expire_uploads)
                 sessions = await self.state.list_sessions()
                 catalog = json.dumps([session.__dict__ for session in sessions], sort_keys=True)

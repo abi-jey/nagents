@@ -709,7 +709,6 @@ main {
 .tool-symbol svg { width: 16px; height: 16px; }
 .tool-record:is([data-tone="active"], [data-preparing="true"]) .execution-name { color: var(--state-active); }
 .tool-record[data-tone="complete"] .execution-name { color: var(--text-secondary); }
-.tool-record .execution-state:is([data-state="Preparing"], [data-state="Requested"], [data-state="Starting"], [data-state="Running"], [data-state="Receiving output"], [data-state="Completed"], [data-state="Recorded result"]) { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 .tool-heading {
   display: flex;
   align-items: baseline;
@@ -845,7 +844,7 @@ main {
 .tool-copy-error { display: block; padding: 0 10px 8px; color: var(--state-pending); font-size: 12px; }
 @media (max-width: 600px) {
   .tool-record > summary { min-height: 44px; gap: 6px; }
-  .tool-heading .execution-name { max-width: 100%; }
+  .tool-heading .execution-name { max-width: 68%; }
   .tool-outcome { column-gap: 6px; }
   .tool-outcome .execution-approval { display: none; }
   .tool-inspector { margin-left: 24px; }
@@ -854,7 +853,6 @@ main {
 @media (pointer: coarse) {
   .tool-record > summary, .tool-tabs > button, .tool-value-toolbar > button { min-height: 44px; }
 }
-@media (prefers-reduced-motion: reduce) { .tool-record .execution-name { animation: none !important; } }
 .request-identity {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);

@@ -328,7 +328,11 @@ Choose visibility, grouped or separate placement, and the initial disclosure
 state. Reasoning can stay with its answer or appear before it. Individual
 disclosures keep your choice while content streams and saved history reconciles.
 Errors, interrupted responses, and approval requests remain visible at every
-detail level.
+detail level. An approval flags its row and opens the review dialog without
+opening the group or tool inspector. While the agent prepares a reply, a
+temporary status line gives way to the first text, reasoning summary or tool.
+The group follows the current call as a batch arrives. A preview is **Preparing**,
+not evidence of execution. Reduced motion keeps the labels without the movement.
 
 These are presentation preferences saved in this browser, across conversations.
 They do not change model requests, agent Markdown, or global/workspace defaults.
@@ -632,7 +636,9 @@ a later deletion of the same session. See the [Trash API contract](#trash-api-co
   reroute already accepted input. Shared settings require all runs to be idle.
   Scheduled wakeups wait for their own chat and an available execution slot.
   Idle runtimes with retained children or pending wakeups keep those handles;
-  unused additional runtimes release their clients and MCP resources.
+  one additional runtime can stay warm for its own watched web chat for up to
+  five idle minutes after a successful turn. It releases its clients and MCP
+  resources when the last viewer leaves, it expires or another chat replaces it.
   Messages and routing-command acknowledgements from one external channel
   conversation also keep their source order across session switches. Unavailable
   connector acknowledgements remain queued without blocking accepted model work.
@@ -648,6 +654,9 @@ a later deletion of the same session. See the [Trash API contract](#trash-api-co
   An unanswered approval expires after five minutes and is denied. Saved grants
   do not override read-only profiles, disabled tools, input validation, or file
   checks. Revoke them under **Tools → Saved tool approvals → Ask again**.
+  The host's read-only `channel_configuration` grant covers discovery and
+  status across chat runtimes and restarts. It does not authorize changes via
+  `channel_configure`. Older temporary grants require one new decision.
   **Review later** dismisses only the approval dialog. Switching chats or losing
   the browser subscription keeps the pending decision until its deadline; return
   to that chat to review it. Browser decisions still require a live subscription

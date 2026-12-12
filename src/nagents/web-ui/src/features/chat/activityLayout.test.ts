@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { appearancePresets, defaultAppearance } from "../settings/appearance.js";
-import { ActivityLayout, activityCategory, activityLayout, activityState, importantActivity, visibleTranscriptItems } from "./activityLayout.js";
+import { ActivityLayout, activityCategory, activityLayout, activitySummary, importantActivity, visibleTranscriptItems } from "./activityLayout.js";
 import type { Entry, TranscriptItem } from "./transcript.js";
 import type { ResponseMetadata } from "./responseMetadata.js";
 
@@ -143,11 +143,29 @@ test("hidden activity is omitted but errors, warnings, and approval work stay vi
   assert.equal(importantActivity(failed), true);
   assert.equal(importantActivity(warning), true);
   assert.equal(importantActivity(approval), true);
-  assert.equal(activityState([failed, warning, approval]), "Needs attention");
-  assert.equal(activityState([item(entry("queued", "tool", "", { title: "shell", state: "Requested" }))]), "Running");
-  assert.equal(activityState([item(entry("done", "tool", "", { title: "shell", state: "Completed" }))]), "Done");
-  assert.equal(activityState([item(entry("unknown", "tool", "", { title: "shell", state: "Recorded result" }))]), "");
+  assert.equal(activitySummary([failed, warning, approval]).state, "Needs attention");
+  assert.equal(activitySummary([item(entry("queued", "tool", "", { title: "shell", state: "Requested" }))]).state, "Requested");
+  assert.equal(activitySummary([ordinary]).state, "Done");
+  assert.equal(activitySummary([item(entry("unknown", "tool", "", { title: "shell", state: "Recorded result" }))]).state, "");
   assert.equal(activityCategory(ordinary), "tools");
+});
+
+test("a batch follows the active invocation, never marking unsuccessful exits as Done", () => {
+  const call = (id: string, state: string, extra: Partial<Entry> = {}) => item(entry(id, "tool", "", {
+    title: "shell", inputs: JSON.stringify({ command: id }), state, ...extra,
+  }));
+  const queued = call("last", "Requested"), running = call("middle", "Receiving output");
+  const current = activitySummary([call("first", "Completed"), running, queued]);
+  assert.equal(current.state, "Running");
+  assert.match(current.target, /middle/);
+  assert.match(activitySummary([call("first", "Completed"), call("next", "Requested"), queued]).target, /next/);
+  const waiting = activitySummary([running, call("approval", "Waiting for approval"), queued]);
+  assert.equal(waiting.state, "Needs attention");
+  assert.match(waiting.target, /approval/);
+  const failed = activitySummary([call("failure", "Completed", { commandOutcome: { kind: "exited", exitCode: 7 } }), call("last", "Completed")]);
+  assert.equal(failed.state, "Exit 7");
+  assert.equal(failed.tone, "error");
+  assert.match(failed.target, /failure/);
 });
 
 test("run usage metadata does not add a duplicate item to the conversation layout", () => {

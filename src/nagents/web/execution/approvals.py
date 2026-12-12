@@ -32,6 +32,8 @@ if TYPE_CHECKING:
     from nagents.harness.types import ApprovalRequest
     from nagents.types import ToolDefinition
 
+    from ..channels.host import ChannelHost
+
 
 @dataclass(frozen=True)
 class ToolBinding:
@@ -41,9 +43,10 @@ class ToolBinding:
 
 
 class ToolApprovals:
-    def __init__(self, path: Path, workspace: Path) -> None:
+    def __init__(self, path: Path, workspace: Path, *, channels: ChannelHost | None = None) -> None:
         self.path = path
         self.workspace = str(workspace.resolve())
+        self._channels = channels
         self._registrations: dict[int, tuple[ReferenceType[ToolDefinition], ReferenceType[object], str, str]] = {}
         self._policy_revision = 0
         self._last_lookup_report = float("-inf")
@@ -79,18 +82,27 @@ class ToolApprovals:
             # callable, even if disk and the ready generation have since changed.
             key = hashlib.sha256(f"resource:{captured}\n{name}\n{schema}".encode()).hexdigest()
             return ToolBinding(name, key, True)
-        stable = builtin or (inspect.isfunction(function) and not function.__closure__)
+        # Each parallel web runtime registers a new definition for the same
+        # host-owned reader. Only that registration and that exact receiver
+        # have a stable identity. The configuration writer remains separate.
+        channel_reader = (
+            name == "channel_configuration"
+            and self._channels is not None
+            and self._channels.owns_configuration_reader(definition)
+        )
+        stable = builtin or channel_reader or (inspect.isfunction(function) and not function.__closure__)
         if stable:
             try:
                 source = inspect.getsource(implementation)
                 filename = inspect.getsourcefile(implementation)
                 if not filename:
                     raise ValueError("Tool has no inspectable source")
-                origin = (
-                    f"builtin:{implementation.__module__}:{implementation.__qualname__}"
-                    if builtin
-                    else f"extension:{Path(filename).resolve()}:{implementation.__qualname__}"
-                )
+                if builtin:
+                    origin = f"builtin:{implementation.__module__}:{implementation.__qualname__}"
+                elif channel_reader:
+                    origin = f"web:{implementation.__module__}:{implementation.__qualname__}"
+                else:
+                    origin = f"extension:{Path(filename).resolve()}:{implementation.__qualname__}"
                 defaults = json.dumps(
                     [getattr(implementation, "__defaults__", None), getattr(implementation, "__kwdefaults__", None)],
                     sort_keys=True,

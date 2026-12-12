@@ -66,4 +66,6 @@
 .agent-change-marker { display: flex; align-items: center; gap: 6px; color: var(--text-secondary); font-size: 11px; }
 .agent-change-marker svg { flex-shrink: 0; }
 .entry.tool_change { padding-block: 0; margin-block: 4px; }
-.tool-added-line { color: var(--text-secondary); opacity: .72; font-size: 11px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tool-added-line { display: flex; align-items: center; gap: 8px; padding: 4px; color: var(--text-secondary); font-size: 12px; line-height: 20px; }
+.tool-added-line svg { flex-shrink: 0; color: var(--state-complete); }
+.tool-added-line span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -108,6 +108,7 @@ export function App() {
           task={client.team.selected && <TaskConversation appearance={appearance} team={client.team} agents={agents} arrivals={arrivals} activity={client.chat.taskActivity} token={client.sessions.config?.token || ""} sessionId={client.sessions.sessionId} configureConnection={name => openAgentSettings(name)} back={() => { client.team.select(""); requestAnimationFrame(() => composer.current?.focus({ preventScroll: true })); }} />}
           conversation={{ appearance, agentName: root.name, workspaceName, token: client.sessions.config?.token || "", active: !client.team.selected,
             entries: client.chat.entries, sessionId: client.sessions.sessionId, demo: !!client.sessions.config?.demo,
+            activeRunId: client.chat.connected && !client.chat.stopping && !client.chat.approval.pending ? client.chat.runId : "",
             providerSetup: root.providerKind === "a2a" ? undefined : client.sessions.config?.provider_setup, canSubmit: client.available.submit, submit: value => void submit(value),
             delegation: { agents, profiles: client.team.profiles, activity: client.chat.taskActivity, inspect: client.team.select } }}
           composer={<WorkspaceComposer client={client} composer={composer} submit={delivery => void submit(undefined, delivery)} select={select}

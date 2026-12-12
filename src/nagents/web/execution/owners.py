@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 from contextlib import contextmanager
 from contextvars import ContextVar
 from copy import deepcopy
+from time import monotonic
 from typing import TYPE_CHECKING
 
 from fastapi import HTTPException
@@ -29,6 +30,7 @@ if TYPE_CHECKING:
     from .service import WebState
 
 MAX_PARALLEL_RUNS = 4
+WARM_IDLE_SECONDS = 300
 
 
 class Executions:
@@ -42,6 +44,7 @@ class Executions:
         self._leases: dict[Harness, int] = {}
         self._released: dict[Harness, asyncio.Event] = {}
         self._retired: dict[Harness, list[ToolDefinition]] = {}
+        self._warm: tuple[str, float] | None = None
         self.closed = False
 
     def active(self) -> Run | None:
@@ -59,6 +62,8 @@ class Executions:
         if self.closed or previous is not None or len(self.runs) >= MAX_PARALLEL_RUNS:
             raise HTTPException(409, "This chat is running or all execution slots are busy. Queue the message instead.")
         run.agent = run.agent or self.state.session_agents.selected(run.session_id)
+        if self._warm and self._warm[0] == run.session_id:
+            self._warm = None
         self.runs[run.session_id] = run
 
     def release(self, run: Run) -> None:
@@ -243,6 +248,8 @@ class Executions:
             yield harness
 
     async def dispose(self, session_id: str) -> None:
+        if self._warm and self._warm[0] == session_id:
+            self._warm = None
         harness = self.owners.pop(session_id, None)
         if harness is None:
             return
@@ -255,16 +262,41 @@ class Executions:
         self._retired.setdefault(harness, installed)
         await self._close_retired(harness)
 
-    async def release_idle(self, session_id: str) -> None:
+    async def expire_warm(self) -> None:
+        if self._warm:
+            session_id, deadline = self._warm
+            if monotonic() >= deadline or not self.state.bus.listening(session_id):
+                await self.dispose(session_id)
+
+    async def release_idle(self, session_id: str, *, keep_warm: bool = False) -> None:
         harness = self.owners.get(session_id)
+        if harness is None or session_id in self.runs or harness.tasks._infos:
+            return
+        if not harness._closed and harness.shells._controller is not None and await harness.shells.has_pending():
+            return
+        # An admission or deletion may have claimed this root during the shell check.
+        if session_id in self.runs or self.owners.get(session_id) is not harness:
+            return
+        if any(item.session_id == session_id for item in self.state.wakeups.pending.values()):
+            return
+        # A retained root can pin the primary for hours. Keep one watched
+        # chat's extra runtime between turns, never lending it to a different
+        # root. The normal next-turn provider, policy and resource refresh
+        # still runs. reserve() claims it before the idle sweep can close it.
         if (
-            harness is not None
-            and session_id not in self.runs
-            and not harness.tasks._infos
-            and (harness._closed or harness.shells._controller is None or not await harness.shells.has_pending())
-            and not any(item.session_id == session_id for item in self.state.wakeups.pending.values())
+            keep_warm
+            and not self.closed
+            and not harness._closed
+            and harness is not self.state.harness
+            and harness not in self._retired
+            and self.state.bus.listening(session_id)
         ):
-            await self.dispose(session_id)
+            previous = self._warm
+            self._warm = session_id, monotonic() + WARM_IDLE_SECONDS
+            if previous and previous[0] != session_id:
+                await self.dispose(previous[0])
+            return
+        await self.dispose(session_id)
 
     async def close(self) -> None:
         self.closed = True

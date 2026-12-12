@@ -1,5 +1,6 @@
 import { useId, useRef, useState, type ReactNode } from "react";
 import { Icon } from "../../components/Icon.js";
+import { ActivityStatus } from "./ActivityStatus.js";
 import { ExecutionValue } from "./ExecutionValue.js";
 import { executionDuration, executionStatus, executionTarget } from "./executionPresentation.js";
 import { toolPresentation } from "./toolPresentation.js";
@@ -64,6 +65,7 @@ export function ToolExecution({ entry, open, toggle, metadata, statusDescription
     : revealedStream.current && entry.text ? "stream" : panels[0].key;
   return (
     <details className="execution-record tool-record" data-tone={status.tone} data-busy={busy || undefined}
+      data-live={!!entry.runId && !entry.recorded || undefined}
       data-tool-family={presentation.family}
       data-preparing={preparing || undefined} data-disclosure-key={entry.id} open={open ?? revealedStream.current}
       onToggle={(event) => { if (open === undefined || event.currentTarget.open !== open) toggle?.(event.currentTarget.open); }}>
@@ -77,7 +79,7 @@ export function ToolExecution({ entry, open, toggle, metadata, statusDescription
         </span>
         <span className="tool-outcome">
           <span className="execution-state" data-state={entry.state} title={statusDescription}
-            role="status" aria-live="polite" aria-atomic="true">{status.label}</span>
+            role="status" aria-live="polite" aria-atomic="true"><ActivityStatus label={status.label} tone={status.tone} /></span>
           {entry.approval && <span className="execution-approval" title={`Approval: ${entry.approval}`} aria-label={`Approval: ${entry.approval}`}>
             {entry.approval === "Always allowed in workspace" ? "Always allowed"
               : entry.approval === "Allowed by channel policy" ? "Channel policy" : entry.approval}
