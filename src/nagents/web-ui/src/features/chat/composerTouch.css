@@ -7,7 +7,24 @@
 .has-touch-bar .composer-bottom > .run-status { flex-basis: 100%; order: -1; }
 .has-touch-bar .composer-bottom > .cancel { display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
 .has-touch-bar .composer-bottom > .cancel svg { fill: currentColor; }
-.has-touch-bar .composer-queue { border-color: transparent; background: transparent; }
+.keyboard-helper { display: flex; justify-content: flex-end; gap: 4px; margin-top: 4px; }
+.keyboard-helper button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  border: 0; background: transparent; padding: 4px 8px; color: var(--text-reading); font-size: 13px;
+}
+.keyboard-helper kbd { color: var(--text-secondary); }
+.keyboard-helper button:disabled { background: transparent; color: var(--text-secondary); }
+.keyboard-helper button:focus-visible { outline-offset: -2px; }
+/* A press on a nearby receipt or queue summary moves focus before click.
+   Keep that target stationary while focus is still inside the footer. */
+.composer-area:not(:focus-within) > .has-touch-bar + .keyboard-helper[data-empty] { display: none; }
+.has-touch-bar + .keyboard-helper {
+  gap: 0; margin-top: 8px; border-radius: 8px; background: var(--surface-control);
+}
+.has-touch-bar + .keyboard-helper button { flex: 1; min-width: 0; min-height: 44px; text-align: left; line-height: 18px; }
+.has-touch-bar + .keyboard-helper button + button { border-left: 1px solid var(--border-group); border-start-start-radius: 0; border-end-start-radius: 0; }
+.has-touch-bar + .keyboard-helper button:enabled svg { color: var(--action); }
+.keyboard-helper small { display: block; color: var(--text-secondary); font-size: 12px; line-height: 16px; }
 @media (max-width: 540px) {
   .composer-area > .has-touch-bar:focus-within { box-shadow: none; }
   .has-touch-bar .composer-tools { gap: 0; }

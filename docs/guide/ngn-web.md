@@ -468,9 +468,11 @@ browser actions. Commands execute through the same controls and permissions as
 their corresponding buttons; unsupported names and invalid arguments keep the
 draft and display an error.
 
-On touch screens, Return adds a line. During a run, **Stop** stays available.
-Start typing a follow-up or attach a file to show **Steer** (after the current
-tools finish) and **Queue** (after the whole run finishes).
+During a run, the keyboard helper below the message box offers **Queue** (after
+the whole run finishes) and **Steer** (after the current tools finish). On touch
+screens, focus the message box or attach a file to show the helper. Return adds a
+line. On desktop, Enter steers and Ctrl+Enter (⌘+Enter on Mac) queues. **Stop**
+stays in the message box.
 
 | Command | Browser action |
 | --- | --- |

@@ -1029,7 +1029,7 @@ textarea:focus-visible {
 #composer { resize: none; }
 .usage-tip { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 20px; color: var(--text-secondary); font-size: 13px; line-height: 1.6; }
 .usage-tip > span { display: inline-flex; align-items: baseline; gap: 8px; }
-.usage-tip kbd, .composer-delivery-hint kbd {
+.usage-tip kbd, .keyboard-helper kbd {
   font: 12px/1.5 ui-monospace, monospace;
   padding: 0 6px;
   color: var(--text-reading);
@@ -1491,7 +1491,6 @@ button.allow-once:hover:not(:disabled) {
 .upload-error button { font-size: 12px; flex-shrink: 0; }
 .chat-composer.is-dragging { border-color: var(--action); }
 .composer-drop-hint { position: absolute; inset: 4px; z-index: 8; display: grid; place-items: center; border-radius: 8px; background: color-mix(in srgb, var(--surface-navigation) 92%, transparent); border: 1px dashed var(--action); color: var(--action); font-size: 14px; font-weight: 500; pointer-events: none; }
-.composer-delivery-hint { color: var(--text-secondary); font-size: 12px; white-space: nowrap; }
 .jump-to-bottom { opacity: .92; }
 .draft-recovery-actions { display: flex; flex-wrap: wrap; gap: 6px; flex: 0 0 auto; }
 .draft-recovery-actions button { font-size: 12px; }

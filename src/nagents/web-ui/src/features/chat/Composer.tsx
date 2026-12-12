@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ComponentProps, MouseEvent, ReactNode, Ref } from "react";
 import type { MessageDelivery } from "../../api/messages.js";
 import { Icon } from "../../components/Icon.js";
+import { KeyboardHelper } from "./KeyboardHelper.js";
 import { commandMatches } from "./commands.js";
 import type { SkillItem } from "./skills.js";
 
@@ -118,14 +119,14 @@ export function Composer({
   // (or Queue on touch) waits until the current work finishes instead.
   const delivering = running && deliveryEnabled && (!commandsEnabled || !prompt.trimStart().startsWith("/"));
   const hasDraft = !!prompt.trim() || hasAttachments;
-  const showSubmit = !touch || !running || hasDraft;
+  const showHelper = delivering || sendLabel === "Queue";
   const canDrop = !!addAttachments && !attachmentsDisabled && attachmentTypes.length > 0;
-  const ready = canSubmit && !submitting && !stopping && hasDraft;
+  const ready = !disabled && canSubmit && !submitting && !stopping && hasDraft;
   const keepFocus = (event: MouseEvent) => event.preventDefault();
   const stopButton = running && (
-    <button type="button" className="cancel" onMouseDown={touch ? keepFocus : undefined} onClick={cancel}
+    <button type="button" className="cancel" onPointerDown={touch ? keepFocus : undefined} onClick={cancel}
       disabled={stopping} aria-label="Stop run" title="Stop run">
-      {touch ? <><Icon name="stop" size={20} />{!hasDraft && (stopping ? "Stopping…" : "Stop")}</>
+      {touch ? <><Icon name="stop" size={20} />{stopping ? "Stopping…" : "Stop"}</>
         : stopping ? "Stopping…" : "Stop run"}
     </button>
   );
@@ -167,6 +168,7 @@ export function Composer({
     form.current?.querySelector("textarea")?.focus({ preventScroll: true });
   }
   return (
+    <>
     <form
       ref={form}
       className={`chat-composer${voiceLayout ? " has-live-voice" : ""}${touch ? " has-touch-bar" : ""}${dragging ? " is-dragging" : ""}`}
@@ -273,29 +275,28 @@ export function Composer({
         <div className="composer-voice-controls" ref={voiceRefs?.controls} hidden={!voiceLayout} />
         </div>
         {status}
-        <span id="composer-help" className="sr-only">{touch ? deliveryEnabled
-          ? "Return adds a new line. Use Send, or Steer after current tools and Queue after current work."
+        <span id="composer-help" className="sr-only">{touch ? delivering
+          ? "Return adds a new line. Use the keyboard helper to steer after current tools or queue after this run."
           : `Return adds a new line. Use ${sendLabel} to submit.`
           : delivering ? `Enter steers the current work. ${queueShortcut} queues after it. Shift+Enter for a new line.`
-          : "Enter to submit. Shift+Enter for a new line."}{commandsEnabled && " Type / for commands; use arrows and Tab to choose. Escape closes suggestions."}</span>
+          : `Enter to ${sendLabel.toLowerCase()}. Shift+Enter for a new line.`}{commandsEnabled && " Type / for commands; use arrows and Tab to choose. Escape closes suggestions."}</span>
         {!touch && stopButton}
-        {touch && delivering && hasDraft && <button type="button" className="composer-queue" disabled={!ready}
-          title="Wait until current work finishes" onMouseDown={keepFocus} onClick={() => { if (ready) submit("queue"); }}>Queue</button>}
-        {delivering && !touch && <span className="composer-delivery-hint" aria-hidden="true"><kbd>Enter</kbd> steers · <kbd>{queueShortcut}</kbd> queues</span>}
-        {showSubmit && <button
+        {!showHelper && <button
           type="submit"
           className="primary"
           disabled={!ready}
           aria-busy={submitting || undefined}
           onMouseDown={touch ? keepFocus : undefined}
-          title={delivering ? `Steer after current tools finish, without interrupting${touch ? "" : ` (Enter). ${queueShortcut} queues after current work`}`
-            : sendLabel === "Queue" ? "Queue message" : "Send message"}
+          title="Send message"
         >
-          {submitting && !touch ? "Sending…" : delivering ? "Steer" : sendLabel}
+          {submitting && !touch ? "Sending…" : sendLabel}
         </button>}
         {touch && stopButton}
       </div>
       <div className="composer-voice-details" ref={voiceRefs?.details} hidden={!voiceLayout} />
     </form>
+    {showHelper && <KeyboardHelper touch={touch} steer={delivering} queueShortcut={queueShortcut}
+      hasDraft={hasDraft} ready={ready} submitting={submitting} submit={submit} />}
+    </>
   );
 }
