@@ -76,7 +76,10 @@ for (const touch of [true, false]) test(`composer delivery actions on ${touch ? 
       assert.ok(container.querySelector("form")!.style.getPropertyValue("--composer-menu-space"), "Touch suggestions are constrained above the keyboard");
       props.prompt = "Unsent follow-up"; await render();
       const stop = input.form!.querySelector<HTMLButtonElement>('[aria-label="Stop run"]')!;
-      stop.focus();
+      input.focus();
+      const press = new dom.window.MouseEvent("pointerdown", { bubbles: true, cancelable: true });
+      stop.dispatchEvent(press);
+      assert.equal(press.defaultPrevented, true);
       await act(async () => { stop.click(); });
       props.running = false; await render();
       assert.equal(stopped, 1);

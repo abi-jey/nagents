@@ -93,6 +93,7 @@ async def receipt_status(page: Page, status: str, count: int) -> Locator:
     await expect(summary).to_be_visible()
     if await panel.get_attribute("open") is None:
         await summary.click()
+    await expect(panel).to_have_attribute("open", "")
     await expect(
         panel.locator(".native-receipt > strong").filter(has_text=re.compile(rf"^#\d+ · {re.escape(status)} · "))
     ).to_have_count(count)

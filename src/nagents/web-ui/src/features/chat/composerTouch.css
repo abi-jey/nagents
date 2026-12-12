@@ -15,8 +15,9 @@
 .keyboard-helper kbd { color: var(--text-secondary); }
 .keyboard-helper button:disabled { background: transparent; color: var(--text-secondary); }
 .keyboard-helper button:focus-visible { outline-offset: -2px; }
-/* Show the touch strip for keyboard focus or a sendable draft, including files. */
-.has-touch-bar:not(:focus-within) + .keyboard-helper[data-empty] { display: none; }
+/* A press on a nearby receipt or queue summary moves focus before click.
+   Keep that target stationary while focus is still inside the footer. */
+.composer-area:not(:focus-within) > .has-touch-bar + .keyboard-helper[data-empty] { display: none; }
 .has-touch-bar + .keyboard-helper {
   gap: 0; margin-top: 8px; border-radius: 8px; background: var(--surface-control);
 }
