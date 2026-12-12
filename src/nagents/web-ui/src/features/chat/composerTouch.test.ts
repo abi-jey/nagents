@@ -74,6 +74,15 @@ for (const touch of [true, false]) test(`composer delivery actions on ${touch ? 
       assert.deepEqual(sent, ["queue", "steer", undefined]);
       assert.equal(helper(), null, "Commands use their existing dispatch path");
       assert.ok(container.querySelector("form")!.style.getPropertyValue("--composer-menu-space"), "Touch suggestions are constrained above the keyboard");
+      props.prompt = "Unsent follow-up"; await render();
+      const stop = input.form!.querySelector<HTMLButtonElement>('[aria-label="Stop run"]')!;
+      stop.focus();
+      await act(async () => { stop.click(); });
+      props.running = false; await render();
+      assert.equal(stopped, 1);
+      assert.equal(dom.window.document.activeElement, input);
+      assert.equal(input.value, "Unsent follow-up");
+      assert.equal(helper(), null);
     } else {
       assert.equal(option("Steer")!.querySelector("kbd")?.textContent, "Enter");
       assert.match(option("Queue")!.querySelector("kbd")!.textContent!, /^(Ctrl|⌘)\+Enter$/);

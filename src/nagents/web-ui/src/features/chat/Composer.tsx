@@ -123,8 +123,14 @@ export function Composer({
   const canDrop = !!addAttachments && !attachmentsDisabled && attachmentTypes.length > 0;
   const ready = !disabled && canSubmit && !submitting && !stopping && hasDraft;
   const keepFocus = (event: MouseEvent) => event.preventDefault();
+  function stopRun() {
+    // A tap can transfer focus to Stop just before cancellation removes it.
+    // Keep an unsent follow-up editable across that change.
+    if (touch && hasDraft) form.current?.querySelector("textarea")?.focus({ preventScroll: true });
+    cancel();
+  }
   const stopButton = running && (
-    <button type="button" className="cancel" onMouseDown={touch ? keepFocus : undefined} onClick={cancel}
+    <button type="button" className="cancel" onPointerDown={touch ? keepFocus : undefined} onClick={stopRun}
       disabled={stopping} aria-label="Stop run" title="Stop run">
       {touch ? <><Icon name="stop" size={20} />{stopping ? "Stopping…" : "Stop"}</>
         : stopping ? "Stopping…" : "Stop run"}
