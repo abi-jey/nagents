@@ -19,6 +19,7 @@ export function ActivityRecord({ entry, open, toggle }: {
   if (entry.wakeupRow) {
     const { stage, sources } = entry.wakeupRow;
     const scheduled = stage === "schedule";
+    const showDue = entry.dueAt && entry.firedAt && Math.abs(Date.parse(entry.firedAt) - Date.parse(entry.dueAt)) >= 1000;
     const label = entry.state === "Failed" || entry.state === "Cancelled"
       ? `${scheduled ? "Wake-up" : "Wake-up run"} ${entry.state.toLowerCase()}`
       : scheduled ? "Wake-up scheduled" : "Wake-up fired";
@@ -28,7 +29,7 @@ export function ActivityRecord({ entry, open, toggle }: {
       <summary className="wakeup-line">
         <Icon name="clock" size={16} />
         <strong>{label}</strong>
-        <span>{scheduled ? entry.text : entry.dueAt && <>Due {localTime(entry.dueAt)}</>}</span>
+        <span>{scheduled ? entry.text : showDue && <>Due {localTime(entry.dueAt)}</>}</span>
         {localTime(scheduled ? entry.dueAt : entry.firedAt)}
         <Icon name="chevron" size={14} />
       </summary>

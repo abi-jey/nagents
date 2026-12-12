@@ -209,10 +209,18 @@ export function applySnapshot(current: LiveTranscript, snapshot: Snapshot, annou
     for (const record of run.events) if (record.event === "input_admitted" &&
         (!record.run_id || record.run_id === run.id) && (!record.root_session_id || record.root_session_id === snapshot.session_id))
       entries = appendEvent(entries, { ...record, run_id: record.run_id || run.id });
+    // A timer updated in place belongs to the earlier scheduling turn. It
+    // must not move this run's replay back ahead of intervening messages.
+    const earlierTimer = (entry: Entry) => entry.kind === "wakeup" &&
+      entry.scheduledRunId !== undefined && entry.scheduledRunId !== run.id;
     let replay: Entry[] = [];
-    for (const record of run.events) replay = appendEvent(replay, {
-      ...record, run_id: record.run_id || run.id, ...(record.event === "user_message" ? { saved: true } : {}),
-    });
+    for (const record of run.events) {
+      const event = { ...record, run_id: record.run_id || run.id, ...(record.event === "user_message" ? { saved: true } : {}) };
+      if (record.event === "wakeup" && record.wakeup_id && entries.some(entry => earlierTimer(entry) &&
+          entry.wakeupId === record.wakeup_id && entry.taskId === (record.session_id || ""))) {
+        entries = appendEvent(entries, event);
+      } else replay = appendEvent(replay, event);
+    }
     for (const record of pendingApprovals(run)) replay = appendEvent(replay, record);
     // Replace the active run's replayable records, rather than append chunks again.
     // Map equivalent scopes back to stable local IDs for expanded disclosures.
@@ -253,9 +261,9 @@ export function applySnapshot(current: LiveTranscript, snapshot: Snapshot, annou
     });
     replay = replay.map(entry => entry.completionAfterId
       ? { ...entry, completionAfterId: replayIds.get(entry.completionAfterId) || entry.completionAfterId } : entry);
-    const first = entries.findIndex((entry) => entry.runId === run.id || claimed.has(entry.id));
+    const first = entries.findIndex(entry => !earlierTimer(entry) && (entry.runId === run.id || claimed.has(entry.id)));
     const before = first < 0 ? entries : entries.slice(0, first);
-    const keep = (entry: Entry) => !claimed.has(entry.id) && (entry.runId !== run.id ||
+    const keep = (entry: Entry) => !claimed.has(entry.id) && (entry.runId !== run.id || earlierTimer(entry) ||
       entry.kind === "user" && entry.state === "Preparing" && !entry.historyId && !entry.ingressId);
     entries = [...before.filter(keep), ...replay, ...(first < 0 ? [] : entries.slice(first).filter(keep))];
   }

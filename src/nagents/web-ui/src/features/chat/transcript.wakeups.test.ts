@@ -8,7 +8,7 @@ import { Conversation } from "./Conversation.js";
 import { AGENT_WAKEUP_PREFIX } from "./backgroundUpdates.js";
 import { applySnapshot } from "./liveTranscript.js";
 import { appendEvent, fromHistory, type Entry } from "./transcript.js";
-import { wakeupRows } from "./wakeupFlow.js";
+import { pendingWakeups, wakeupRows } from "./wakeupFlow.js";
 import type { Snapshot } from "../../types.js";
 
 const due_at = "2030-02-12T08:21:00Z";
@@ -128,6 +128,26 @@ test("reconnect before a tool history anchor keeps a single receipt and the firi
     assert.equal(rows[2].wakeupRow?.sources.filter(entry => entry.notificationId).length, 1);
     assert.equal(rows[2].wakeupRow?.sources.filter(entry => entry.kind === "context").length, 1);
   }
+});
+
+test("early replay and missed events reconcile the firing boundary and the composer count", () => {
+  const saved = snapshot("timer");
+  const waiting = appendEvent(schedule([], "timer"), { event: "text_done", run_id: "request", text: "Waiting.", history_id: "3" });
+  const fire = lifecycle("timer", "fired");
+  const active = { ...saved, history: saved.history.slice(0, 3),
+    active_run: { id: "fire-timer", status: "running", events: [fire, notice("timer")] } };
+  assert.equal(pendingWakeups(waiting), 1);
+  for (const entries of [waiting, appendEvent(waiting, fire)]) {
+    const replay = applySnapshot({ entries }, active);
+    assert.equal(pendingWakeups(replay.entries), 0);
+    assert.equal(replay.entries.filter(entry => entry.kind === "wakeup").length, 1);
+    assert.deepEqual(project(replay.entries).map(row => row.state || row.text), ["Scheduled", "Waiting.", "Fired"]);
+  }
+  assert.equal(pendingWakeups(applySnapshot({ entries: waiting }, saved).entries), 0);
+  const cancelled = { ...saved, history: active.history, wakeup_outcomes: [lifecycle("timer", "cancelled")] };
+  assert.equal(pendingWakeups(applySnapshot({ entries: waiting }, cancelled).entries), 0);
+  delete saved.history[3].wakeup;
+  assert.equal(pendingWakeups(applySnapshot({ entries: waiting }, saved).entries), 1);
 });
 
 test("legacy, mismatched and user-supplied evidence cannot prove a firing", () => {

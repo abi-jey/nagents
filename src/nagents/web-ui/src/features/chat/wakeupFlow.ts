@@ -26,6 +26,18 @@ type Timer = {
   related: Entry[];
 };
 
+/** A reconnect can deliver the saved firing or cancellation without its live event. */
+export function pendingWakeups(entries: Entry[]): number {
+  const scheduled = entries.filter(entry => entry.kind === "wakeup" && entry.state === "Scheduled");
+  if (!scheduled.length) return 0;
+  const resolved = new Set<string>();
+  for (const entry of entries) {
+    if (entry.kind === "context" && entry.wakeupId && entry.firedAt) resolved.add(entry.wakeupId);
+    if (typeof entry.wakeupOutcome?.wakeup_id === "string") resolved.add(entry.wakeupOutcome.wakeup_id);
+  }
+  return scheduled.filter(entry => !entry.wakeupId || !resolved.has(entry.wakeupId)).length;
+}
+
 /** Project two stable reading positions without changing the underlying event log.
  * A reason is untrusted display data; it never links a context row to a timer. */
 export function wakeupRows(entries: Entry[], root: string): Entry[] {

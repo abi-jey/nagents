@@ -36,7 +36,8 @@ export function DelegationActivity({ item, open, toggle, inspect }: {
   const label = `${identity}${item.name ? ` · ${item.name}` : ""}`;
   const displayPreview = preview.tool ? preview.text : plainPreview(preview.text);
   const settledStart = item.kind === "start" && ["done", "failed", "cancelled"].includes(item.phase);
-  const roleTag = item.kind === "result" ? "Result" : settledStart ? "Delegated" : "";
+  const roleTag = settledStart && item.accepted ? "Delegated" : item.phase === "failed" ? "Failed"
+    : item.phase === "cancelled" ? "Cancelled" : item.kind === "result" ? "Result" : "";
   return <div className="delegation-activity" data-phase={item.phase} data-event={item.kind} data-task-id={item.taskId} data-activation={item.activation}>
     <button type="button" className="delegation-line" aria-expanded={open} aria-controls={`${id}-details`} onClick={() => toggle(!open)}
       aria-label={`${label}. ${item.kind === "result" ? "Result" : "Delegation"}. ${item.phase}. ${preview.tool ? `${preview.tool}: ` : ""}${displayPreview}`}>
@@ -52,7 +53,7 @@ export function DelegationActivity({ item, open, toggle, inspect }: {
       <header><span>{label}</span>{inspect && item.taskId && <button type="button" className="text-button" onClick={() => inspect(item.taskId)}>Open conversation<Icon name="chat" size={13} /></button>}</header>
       {item.detailsTruncated && <p className="task-history-notice">This preview was shortened. Open conversation to read the recorded messages.</p>}
       <div className="delegation-body">
-        {item.kind === "result" ? (item.text || !item.artifacts?.length) && <MessageContent text={item.text || (item.detailsTruncated ? "Result preview omitted. Open conversation to read the recorded messages." : "No result text was recorded.")} /> : item.latest?.kind === "tool" ? <ExecutionRecord entry={item.latest} open={latestToolOpen} toggle={setLatestToolOpen} /> : preview.text && <MessageContent text={preview.text} />}
+        {item.kind === "result" ? (item.text || !item.artifacts?.length) && <MessageContent text={item.text || (item.detailsTruncated ? "Result preview omitted. Open conversation to read the recorded messages." : "No result text was recorded.")} /> : item.latest?.kind === "tool" ? <ExecutionRecord entry={item.latest} open={latestToolOpen} toggle={setLatestToolOpen} /> : preview.text && preview.text !== item.prompt && <MessageContent text={preview.text} />}
         {item.lastTool && (item.kind === "result" || item.latest?.kind !== "tool") && <ExecutionRecord entry={item.lastTool} open={lastToolOpen} toggle={setLastToolOpen} />}
       </div>
       <dl>{identity !== item.profile && <><dt>Connection</dt><dd><code>{item.profile}</code></dd></>}{item.profileDescription && <><dt>Remote description</dt><dd>{item.profileDescription}</dd></>}{item.taskId && <><dt>Session</dt><dd><code>{item.taskId}</code></dd></>}{item.activation !== undefined && <><dt>Activation</dt><dd>{item.activation}</dd></>}<dt>State</dt><dd>{item.phase}</dd>{item.provider && <><dt>Provider</dt><dd>{item.provider}</dd></>}{item.model && <><dt>Model</dt><dd>{item.model}</dd></>}<dt>Assigned task</dt><dd>{item.prompt}</dd></dl>

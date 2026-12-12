@@ -307,6 +307,9 @@ export class DelegationFlow {
 
 export function delegationPreview(item: DelegationPresentation): { tool: string; text: string; live: boolean } {
   if (item.kind === "result") return { tool: "", text: item.text || (item.artifacts?.length ? "Image artifact returned." : ""), live: false };
+  // Once the result has its own row, the first line identifies the assignment.
+  if (item.accepted && ["done", "failed", "cancelled"].includes(item.phase))
+    return { tool: "", text: item.prompt, live: false };
   if (item.latest?.kind === "tool") {
     const raw = item.latest.inputs || "";
     let text = raw;

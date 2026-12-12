@@ -225,9 +225,11 @@ test("a cold retained-task update enriches the existing delegate-call article", 
     await ui.render(restored, [taskAgent(retained)]);
     assert.equal(ui.container.querySelector(`article[data-record-key="${coldCall.id}"]`), article);
     assert.equal(article.querySelector(".delegation-activity")?.getAttribute("data-phase"), "done");
-    assert.equal(article.querySelector(".delegation-tail")?.textContent, "The session reader passed.");
+    assert.equal(article.querySelector(".delegation-tail")?.textContent, "Check the session reader.");
+    const result = ui.container.querySelectorAll('[data-event="result"][data-task-id="task-willow"] .delegation-tail');
+    assert.equal(result.length, 1);
+    assert.equal(result[0].textContent, "The session reader passed.");
     assert.match(article.textContent || "", /gentle willow/);
-    assert.match(article.closest(".conversation")?.textContent || "", /The session reader passed\./);
   } finally { await ui.close(); }
 });
 
@@ -379,6 +381,7 @@ test("initial completion context and delivery fold into two stable delegation ro
   const rows = delegationRows(projected);
   assert.equal(projected.length, 2);
   assert.deepEqual(rows.map(entry => entry.delegation?.kind), ["start", "result"]);
+  assert.deepEqual(rows.map(entry => delegationPreview(entry.delegation!).text), [prompt, "The focused checks passed."]);
   assert.equal(rows[0].delegation?.sources.length, 4);
 
   entries = taskCompleted(entries);
