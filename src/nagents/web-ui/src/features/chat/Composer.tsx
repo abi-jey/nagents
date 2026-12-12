@@ -117,10 +117,18 @@ export function Composer({
   // While work runs, a message steers the active turn by default; Ctrl/Cmd+Enter
   // (or Queue on touch) waits until the current work finishes instead.
   const delivering = running && deliveryEnabled && (!commandsEnabled || !prompt.trimStart().startsWith("/"));
-  const deliveryChoices = touch && delivering;
+  const hasDraft = !!prompt.trim() || hasAttachments;
+  const showSubmit = !touch || !running || hasDraft;
   const canDrop = !!addAttachments && !attachmentsDisabled && attachmentTypes.length > 0;
-  const ready = canSubmit && !submitting && !stopping && !!(prompt.trim() || hasAttachments);
+  const ready = canSubmit && !submitting && !stopping && hasDraft;
   const keepFocus = (event: MouseEvent) => event.preventDefault();
+  const stopButton = running && (
+    <button type="button" className="cancel" onMouseDown={touch ? keepFocus : undefined} onClick={cancel}
+      disabled={stopping} aria-label="Stop run" title="Stop run">
+      {touch ? <><Icon name="stop" size={20} />{!hasDraft && (stopping ? "Stopping…" : "Stop")}</>
+        : stopping ? "Stopping…" : "Stop run"}
+    </button>
+  );
 
   const [dismissed, setDismissed] = useState("");
   const [selection, setSelection] = useState({ prompt: "", index: 0 });
@@ -161,7 +169,7 @@ export function Composer({
   return (
     <form
       ref={form}
-      className={`chat-composer${voiceLayout ? " has-live-voice" : ""}${touch ? " has-touch-bar" : ""}${deliveryChoices ? " has-delivery-choices" : ""}${dragging ? " is-dragging" : ""}`}
+      className={`chat-composer${voiceLayout ? " has-live-voice" : ""}${touch ? " has-touch-bar" : ""}${dragging ? " is-dragging" : ""}`}
       onPaste={(event) => {
         const files = [...event.clipboardData.files];
         if (files.length && addAttachments && !attachmentsDisabled) { event.preventDefault(); addAttachments(files); }
@@ -257,13 +265,7 @@ export function Composer({
       {attachments}
       <div className="composer-bottom">
         <div className="composer-tools">
-        {touch && commandsEnabled && <button type="button" className="composer-command-key" aria-label="Commands and skills" disabled={disabled}
-          onMouseDown={keepFocus} onClick={() => {
-            setDismissed("");
-            setPrompt(prompt.startsWith("/") ? prompt : `/${prompt}`);
-            form.current?.querySelector("textarea")?.focus({ preventScroll: true });
-          }}> / </button>}
-        {!!attachmentTypes.length && <label className="attachment-picker"><Icon name="paperclip" size={17} /><span>Attach</span>
+        {!!attachmentTypes.length && <label className="attachment-picker" title="Attach files"><Icon name="paperclip" size={17} /><span>Attach</span>
           <input type="file" aria-label="Attach files" multiple accept={attachmentTypes.join(",")} disabled={attachmentsDisabled}
             onChange={(event) => { addAttachments?.([...event.currentTarget.files || []]); event.currentTarget.value = ""; }} />
         </label>}
@@ -276,25 +278,22 @@ export function Composer({
           : `Return adds a new line. Use ${sendLabel} to submit.`
           : delivering ? `Enter steers the current work. ${queueShortcut} queues after it. Shift+Enter for a new line.`
           : "Enter to submit. Shift+Enter for a new line."}{commandsEnabled && " Type / for commands; use arrows and Tab to choose. Escape closes suggestions."}</span>
-        {running && (
-          <button type="button" className="cancel" onMouseDown={touch ? keepFocus : undefined} onClick={cancel} disabled={stopping} aria-label="Stop run">
-            {stopping ? "Stopping…" : "Stop run"}
-          </button>
-        )}
-        {deliveryChoices && <button type="button" className="composer-queue" disabled={!ready}
+        {!touch && stopButton}
+        {touch && delivering && hasDraft && <button type="button" className="composer-queue" disabled={!ready}
           title="Wait until current work finishes" onMouseDown={keepFocus} onClick={() => { if (ready) submit("queue"); }}>Queue</button>}
         {delivering && !touch && <span className="composer-delivery-hint" aria-hidden="true"><kbd>Enter</kbd> steers · <kbd>{queueShortcut}</kbd> queues</span>}
-        <button
+        {showSubmit && <button
           type="submit"
           className="primary"
           disabled={!ready}
+          aria-busy={submitting || undefined}
           onMouseDown={touch ? keepFocus : undefined}
           title={delivering ? `Steer after current tools finish, without interrupting${touch ? "" : ` (Enter). ${queueShortcut} queues after current work`}`
             : sendLabel === "Queue" ? "Queue message" : "Send message"}
         >
-          {submitting ? "Sending…" : delivering ? "Steer" : sendLabel}
-        </button>
-        {deliveryChoices && <span className="composer-delivery-help">Steer after current tools · Queue after current work</span>}
+          {submitting && !touch ? "Sending…" : delivering ? "Steer" : sendLabel}
+        </button>}
+        {touch && stopButton}
       </div>
       <div className="composer-voice-details" ref={voiceRefs?.details} hidden={!voiceLayout} />
     </form>

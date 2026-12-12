@@ -468,6 +468,10 @@ browser actions. Commands execute through the same controls and permissions as
 their corresponding buttons; unsupported names and invalid arguments keep the
 draft and display an error.
 
+On touch screens, Return adds a line. During a run, **Stop** stays available.
+Start typing a follow-up or attach a file to show **Steer** (after the current
+tools finish) and **Queue** (after the whole run finishes).
+
 | Command | Browser action |
 | --- | --- |
 | `/login` | Open server-side ChatGPT device sign-in. |
