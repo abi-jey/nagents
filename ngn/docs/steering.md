@@ -67,7 +67,8 @@ sensitive local conversation data, never bootstrap/provider credentials.
 
 While a turn runs, **Enter** (or **Steer**) steers it with the composer text and
 **Ctrl+Enter** (⌘+Enter on macOS) queues the text for a separate next-run turn.
-On touch, Return inserts a newline and the composer shows **Steer** and **Queue**.
+The keyboard helper below the message box offers **Queue** and **Steer**.
+On touch, Return inserts a newline and the helper sits above the keyboard.
 When idle, Enter sends as usual. Steering is offered only after an exact active-root snapshot says `supported` and
 `accepting`; the host still makes the authoritative admission decision. A child
 inspector never becomes the steering target. Open **Active-turn steering · receipts**

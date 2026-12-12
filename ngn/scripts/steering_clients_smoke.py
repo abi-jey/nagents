@@ -115,8 +115,11 @@ async def steer_browser(page: Page, text: str, *, touch: bool = False) -> None:
     await composer.fill(text)
     # Enter steers only once the client knows the run accepts steering; until
     # then the button reads Queue and Enter queues, as it tells the user.
-    steer = page.locator(".chat-composer").get_by_role("button", name="Steer", exact=True)
+    helper = page.get_by_role("group", name="Keyboard helper", exact=True)
+    steer = helper.get_by_role("button", name="Steer", exact=True)
     await expect(steer).to_be_visible()
+    await expect(helper.get_by_role("button", name="Queue", exact=True)).to_be_visible()
+    await expect(page.locator(".chat-composer").get_by_role("button", name="Steer", exact=True)).to_have_count(0)
     if touch:
         await steer.tap()
     else:
@@ -143,7 +146,7 @@ async def browser_checks(browser: Browser, url: str, workspace: Path, fixture: F
         await page.goto(url)
         await connected(page)
         composer = page.locator("#composer")
-        steer = page.locator(".chat-composer").get_by_role("button", name="Steer", exact=True)
+        steer = page.get_by_role("button", name="Steer", exact=True)
         await expect(steer).to_have_count(0)
         await composer.fill("browser batch")
         await expect(page.get_by_role("button", name="Send", exact=True)).to_be_enabled()

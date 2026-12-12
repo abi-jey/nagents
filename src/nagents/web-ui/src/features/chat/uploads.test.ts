@@ -169,7 +169,9 @@ test("paste, drop and picker only add drafts; image-only Send requires an explic
     assert.equal(container.querySelector("textarea")!.disabled, false, "Admission does not take away the editor");
     assert.equal(container.querySelector("textarea")!.value, "Next draft while sending");
     assert.equal(container.querySelector<HTMLInputElement>('input[type="file"]')!.disabled, true);
-    assert.equal(container.querySelector('button[type="submit"]')!.textContent, "Sending…");
+    const delivery = container.querySelector('[role="group"][aria-label="Keyboard helper"]')!;
+    assert.equal(delivery.getAttribute("aria-busy"), "true");
+    assert.equal(delivery.querySelectorAll("button:disabled").length, 2);
     assert.equal(container.querySelector<HTMLButtonElement>("button.cancel")!.disabled, true);
     const drop = new dom.window.Event("drop", { bubbles: true, cancelable: true });
     Object.defineProperty(drop, "dataTransfer", { value: { files: [file], types: ["Files"] } });
