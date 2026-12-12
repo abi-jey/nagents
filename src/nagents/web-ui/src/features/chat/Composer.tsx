@@ -195,7 +195,7 @@ export function Composer({
         placeholder={
           !commandsEnabled ? `Message ${recipient}…` : demo
             ? "Ask about the workspace, or try 'demo approval'..."
-            : "What should we work on? Type / for commands"
+            : touch ? "What should we work on?" : "What should we work on? Type / for commands"
         }
         value={prompt}
         maxLength={maxLength}

@@ -26,6 +26,7 @@ export function SessionSidebar({
   trash,
   trashDisabled,
   notice,
+  mobileAccount,
   settings,
   settingsDisabled,
   tools,
@@ -53,6 +54,7 @@ export function SessionSidebar({
   trash?: () => void;
   trashDisabled?: boolean;
   notice?: ReactNode;
+  mobileAccount?: ReactNode;
   settings: () => void;
   tools?: () => void;
   toolsDisabled?: boolean;
@@ -160,6 +162,7 @@ export function SessionSidebar({
             <span className="workspace-caption"><strong>{workspaceName}</strong></span>
             <Icon name="chevron" size={13} />
           </button>
+          {mobile && mobileAccount}
         </div>
       </div>
     </aside>

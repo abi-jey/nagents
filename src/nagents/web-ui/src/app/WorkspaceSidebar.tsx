@@ -1,6 +1,7 @@
 import { useState, type RefObject } from "react";
 import { Icon } from "../components/Icon.js";
 import { SessionSidebar } from "../features/sessions/SessionSidebar.js";
+import { SignOut } from "./SignOut.js";
 import { TrashNotice } from "../features/sessions/TrashDialog.js";
 import { restoreDeletionFocus } from "../api/deletion.js";
 import type { Client } from "./useClient";
@@ -35,6 +36,7 @@ export function WorkspaceSidebar({ client, composer, open, close, select }: {
   }
   return <>
     <SessionSidebar
+      mobileAccount={sessions.config?.oidc_login && <SignOut />}
       workspace={sessions.config?.workspace || ""} sessions={sessions.sessions} selected={sessions.sessionId}
       connection={sessions.config && { token: sessions.config.token, agent: sessions.config.agent, provider: sessions.config.provider,
         model: sessions.config.model, connected: client.chat.connected }}

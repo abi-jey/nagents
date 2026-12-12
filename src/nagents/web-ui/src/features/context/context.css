@@ -121,6 +121,22 @@
 .context-live-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--state-active); flex-shrink: 0; }
 .context-panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; font-size: 12px; }
 .context-panel-heading button { min-height: 24px; padding: 2px 6px; font-size: 11px; }
-@media (max-width: 600px) {
-  .context-panel { position: fixed; top: 60px; left: 12px; right: 12px; width: auto; max-height: calc(100dvh - 76px); }
+@media (max-width: 760px) {
+  .topbar .context-toggle {
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    padding: 4px 6px;
+    font-size: 11px;
+    max-width: 32vw;
+  }
+  .topbar .context-total { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .context-panel {
+    position: fixed;
+    top: calc(var(--app-viewport-top, 0px) + 60px + env(safe-area-inset-top, 0px));
+    left: 12px;
+    right: 12px;
+    width: auto;
+    max-height: calc(var(--app-viewport-height, 100dvh) - 76px - env(safe-area-inset-top, 0px));
+  }
 }
