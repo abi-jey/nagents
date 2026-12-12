@@ -40,6 +40,8 @@ export function WorkspaceComposer({ client, composer, submit, select, configureS
   const activeTitle = sessions.sessions.find((session) => session.id === sessions.activeSessionId)?.title || "another session";
   const runStatus = chat.status + (chat.pendingWakeups
     ? `; ${chat.pendingWakeups} scheduled wake-up${chat.pendingWakeups === 1 ? "" : "s"}` : "");
+  // The transcript and approval controls already show these states on touch.
+  const routine = !chat.pendingWakeups && ["Working", "Queueing message", "Message queued", "Waiting for approval"].includes(chat.status);
 
   return <footer className="composer-area">
     <div id="approval-waiting-slot" style={{ display: "contents" }} />
@@ -82,7 +84,8 @@ export function WorkspaceComposer({ client, composer, submit, select, configureS
       skills={client.skills.items} skillsLoading={client.skills.loading} skillsError={client.skills.error}
       refreshSkills={() => void client.skills.refresh()}
       voiceControl={!child && !client.liveOpen && <div className="voice-entry"><button type="button" id="live-launch" className="live-launch" aria-label="Start voice" title="Talk in this chat" disabled={!client.available.live} onClick={() => client.showLive()}><Icon name="wave" size={17} /><span>Voice</span></button><button type="button" className="voice-entry-settings" aria-label="Voice settings" title="Voice settings" aria-haspopup="dialog" aria-controls="agent-navigator-dialog" disabled={!client.available.live} onClick={configureSettings}><Icon name="settings" size={16} /></button></div>}
-      status={child ? <span className="run-status" role="status">{team.submitting ? "Sending…" : !team.canMessage ? "Unavailable" : team.profile ? "Starts this agent" : "Joins the next response"}</span> : <span className={`run-status${chat.status === "Ready" && !chat.pendingWakeups ? " sr-only" : ""}`} role="status" title={runStatus}>{runStatus}</span>}
+      status={child ? <span className="run-status" role="status">{team.submitting ? "Sending…" : !team.canMessage ? "Unavailable" : team.profile ? "Starts this agent" : "Joins the next response"}</span>
+        : <span className={`run-status${runStatus === "Ready" ? " sr-only" : ""}`} data-routine={routine || undefined} role="status" title={runStatus}>{runStatus}</span>}
     />
   </footer>;
 }

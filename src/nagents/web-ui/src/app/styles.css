@@ -1249,6 +1249,7 @@ button.allow-once:hover:not(:disabled) {
   color: var(--state-error);
 }
 .sr-only,
+.has-touch-bar .run-status[data-routine],
 .skip-link:not(:focus) {
   position: absolute;
   top: 0;

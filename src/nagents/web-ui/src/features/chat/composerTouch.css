@@ -1,24 +1,27 @@
 /* Stay in the viewport-owned composer above the keyboard: no overlapping fixed layer. */
-.has-touch-bar .composer-bottom { gap: 6px; }
+.has-touch-bar .composer-bottom { gap: 4px; }
 .has-touch-bar > .slash-menu { max-height: min(340px, 45dvh, var(--composer-menu-space, 45dvh)); }
 .has-touch-bar .composer-bottom button,
 .has-touch-bar .attachment-picker { min-height: 44px; min-width: 44px; }
-.has-touch-bar .composer-tools { flex: 1; }
-.has-delivery-choices .composer-tools { flex-basis: 100%; }
-.has-delivery-choices .composer-bottom > .cancel { margin-right: auto; }
+.has-touch-bar .composer-tools { flex: 1 0 auto; }
 .has-touch-bar .composer-bottom > .run-status { flex-basis: 100%; order: -1; }
-.has-touch-bar .composer-bottom > .cancel { padding-inline: 10px; font-size: 12px; }
-.has-touch-bar .composer-bottom > .primary,
-.has-touch-bar .composer-queue { padding-inline: 14px; }
-.composer-command-key { font-family: monospace; font-size: 18px; }
-@media (max-width: 399px) {
-  /* Keep Send alongside the tools, without reducing their hit areas. */
-  .has-touch-bar .attachment-picker > span,
-  .has-touch-bar .composer-tools .live-launch > span { display: none; }
-  .has-touch-bar .attachment-picker,
-  .has-touch-bar .composer-tools .live-launch { padding-inline: 0; width: 44px; }
+.has-touch-bar .composer-bottom > .cancel { display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
+.has-touch-bar .composer-bottom > .cancel svg { fill: currentColor; }
+.has-touch-bar .composer-queue { border-color: transparent; background: transparent; }
+@media (max-width: 540px) {
+  .composer-area > .has-touch-bar:focus-within { box-shadow: none; }
+  .has-touch-bar .composer-tools { gap: 0; }
+  .has-touch-bar .composer-tools :is(.attachment-picker, .live-launch) > span { display: none; }
+  .has-touch-bar .composer-tools :is(.attachment-picker, .live-launch, .voice-entry-settings) {
+    width: 44px; padding: 0; border: 0; background: transparent; border-radius: 8px;
+  }
+  .has-touch-bar .composer-tools :is(.attachment-picker, .live-launch, .voice-entry-settings) svg { width: 20px; height: 20px; }
+  .has-touch-bar .composer-bottom > button { padding-inline: 10px; }
 }
-.composer-delivery-help { flex-basis: 100%; color: var(--text-secondary); font-size: 11px; text-align: right; }
+@media (max-width: 359px) {
+  .has-touch-bar .composer-bottom { gap: 2px; }
+  .has-touch-bar .composer-bottom > button { font-size: 13px; padding-inline: 4px; }
+}
 @media (hover: none) and (pointer: coarse) {
   .composer-area { padding-bottom: max(8px, env(safe-area-inset-bottom, 0px)); }
 }
