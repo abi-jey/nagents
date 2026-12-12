@@ -316,6 +316,38 @@ def test_partial_invalid_file_does_not_stale_or_break_live_catalog(config: Harne
     asyncio.run(scenario())
 
 
+def test_skill_scan_filters_assets_before_path_checks_and_honors_nested_ignores(
+    config: HarnessConfig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = skill_file(config, "fixture", "body")
+    (path.parent / "reference.txt").write_text("unrelated")
+    (path.parent / ".gitignore").write_text("ignored/\n")
+    hidden = path.parent / "ignored"
+    hidden.mkdir()
+    (hidden / "SKILL.md").write_text("not available")
+
+    async def scenario() -> None:
+        harness = Harness(config)
+        try:
+            reader = harness.tools.discovery_reader()
+            relative = reader.relative
+
+            def guarded(name: str) -> Path:
+                assert not name.endswith("reference.txt")
+                return relative(name)
+
+            monkeypatch.setattr(reader, "relative", guarded)
+            reader.discover_skills()
+            assert set(reader.workspace_skills) == {"fixture"}
+            (path.parent / ".gitignore").unlink()
+            reader.discover_skills()
+            assert set(reader.workspace_skills) == {"fixture", "ignored"}
+        finally:
+            await harness.close()
+
+    asyncio.run(scenario())
+
+
 def test_dynamic_skill_discovery_never_reads_symlink_or_credential_tree(config: HarnessConfig, tmp_path: Path) -> None:
     path = skill_file(config, "fixture", "safe body")
     outside = tmp_path / "outside.md"

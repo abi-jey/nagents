@@ -26,7 +26,9 @@ export function useSkills(token: string, sessionId: string, agent: string, promp
     }
   }, [token, sessionId, agent, scope]);
   useEffect(() => {
-    void refresh();
+    // A running session needs a separate runtime to inspect next-turn
+    // skills. Don't compete with model startup for an unopened picker.
+    if (!runId || watching || state.scope !== scope || !state.catalog) void refresh();
     const focused = () => { if (document.visibilityState !== "hidden") void refresh(); };
     window.addEventListener("focus", focused);
     const interval = watching ? window.setInterval(focused, 10000) : undefined;

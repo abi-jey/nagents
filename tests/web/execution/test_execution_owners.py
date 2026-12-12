@@ -15,6 +15,8 @@ from nagents.harness.providers.auth import OpenAIAuth
 from nagents.harness.providers.auth import _Tokens
 from nagents.harness.runtime.core import Harness
 from nagents.provider.codex.openai import OpenAIProvider
+from nagents.web.execution import owners
+from nagents.web.execution.subscriptions import Subscriber
 from tests.support.device_auth import MemoryAuthStore
 from tests.support.device_auth import owned_credentials
 from tests.support.hang_guard import HANG_GUARD
@@ -29,6 +31,64 @@ if TYPE_CHECKING:
     from nagents.events import Event
     from nagents.types import Message
     from tests.support.providers import FakeProvider
+
+
+@pytest.mark.requires_posix
+def test_watched_secondary_chat_reuses_only_its_own_idle_runtime(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def scenario() -> None:
+        held, release = asyncio.Event(), asyncio.Event()
+        seen: list[FakeProvider] = []
+
+        async def script(provider: FakeProvider, messages: list[Message]) -> AsyncIterator[Event]:
+            if messages[-1].content == "hold":
+                held.set()
+                await release.wait()
+            else:
+                seen.append(provider)
+            yield TextDoneEvent(text="Done")
+
+        async with scheduled_app(tmp_path, monkeypatch, script) as (_, _, _, state, _, clock):
+            monkeypatch.setattr(owners, "monotonic", clock)
+            first = state.selected_session_id
+            second, third = await state.harness.new_session(), await state.harness.new_session()
+            watcher = Subscriber(session_id=second, ready=True)
+            state.bus.subscribers.update((watcher, Subscriber(session_id=third, ready=True)))
+            policy = state.tool_approvals
+            reader = policy.binding(state.harness, "channel_configuration")
+            assert reader and reader.persistent
+            policy.grant(reader)
+
+            async def turn(root: str, message: str) -> None:
+                n = len(seen)
+                await state.queued_inputs.submit(root, message, message)
+                await until(lambda: len(seen) > n and root not in state.channels.work_tasks)
+                assert state.run_for(root) is None
+
+            try:
+                await state.queued_inputs.submit(first, "holder", "hold")
+                async with asyncio.timeout(HANG_GUARD):
+                    await held.wait()
+                await turn(second, "one")
+                clone = state.executions.owners[second]
+                assert clone is not state.harness and policy.binding(clone, reader.name) == reader
+                await turn(second, "two")
+                assert seen[1] is seen[0] and not seen[0].closed
+                await turn(third, "three")
+                assert seen[2] is not seen[0] and seen[0].closed and second not in state.executions.owners
+                clock.now += owners.WARM_IDLE_SECONDS
+                await state.executions.expire_warm()
+                assert seen[2].closed and third not in state.executions.owners
+                await turn(second, "four")
+                watcher.revoke()
+                await state.executions.expire_warm()
+                assert seen[3].closed and second not in state.executions.owners
+                assert state.run_for(first) is not None
+            finally:
+                release.set()
+
+    asyncio.run(scenario())
 
 
 @pytest.mark.requires_posix

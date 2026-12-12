@@ -158,6 +158,42 @@ def _hold(app: Site) -> None:
     app.client.portal.call(started)
 
 
+def test_channel_reader_grant_survives_restart_but_does_not_authorize_a_replacement(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def inspect(provider: FakeProvider, messages: list[Message]) -> AsyncIterator[Event]:
+        if messages[-1].role == "user":
+            yield ToolCallEvent(id="inspect", name="channel_configuration", arguments={"operation": "status"})
+        else:
+            yield TextDoneEvent(text="Read the request status")
+
+    with site(tmp_path, monkeypatch) as app, app.socket() as socket:
+        app.providers[0].script = inspect
+        socket.send_json({"type": "subscribe", "session_id": app.main, "after": 0})
+        socket.receive_json()
+        app.submit("Inspect channel configuration")
+        approval = _approval(app, socket, decision="allow_tool")
+        assert approval["tool"] == "channel_configuration" and approval["allow_tool_persistent"] is True
+        assert approval["arguments"] == {"operation": "status"} and approval["preview"] == ""
+        assert "statuses" in str(approval["description"])
+        app.idle()
+
+    with site(tmp_path, monkeypatch) as app:
+        policy = app.state.tool_approvals
+        harness = app.state.harness
+        reader = policy.binding(harness, "channel_configuration")
+        assert reader and reader.persistent and policy.allowed(reader)
+        writer = policy.binding(harness, "channel_configure")
+        assert writer and not writer.persistent and not policy.allowed(writer)
+        registry = harness.agent.tool_registry
+        original = registry.get(reader.name)
+        assert original is not None
+        registry.unregister(reader.name)
+        registry.register(app.state.channels.management.channel_configuration, parameters=original.parameters)
+        replacement = policy.binding(harness, reader.name)
+        assert replacement and not replacement.persistent and not policy.allowed(replacement)
+
+
 def test_approved_tool_queues_then_real_turn_finishes_and_worker_opens_at_idle(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

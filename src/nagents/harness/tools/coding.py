@@ -646,29 +646,39 @@ class CodingTools:
             "truncated": len(bounded) < len(text) or start_line - 1 + limit < len(lines),
         }
 
-    def walk(self, path: str, *, recursive: bool = True) -> Iterator[tuple[str, bool]]:
+    def walk(self, path: str, *, recursive: bool = True, filename: str = "") -> Iterator[tuple[str, bool]]:
         relative = self.relative(path)
         visited = 0
 
         def visit(folder: Path, inherited: list[tuple[Path, str]]) -> Iterator[tuple[str, bool]]:
             nonlocal visited
             rules = list(inherited)
-            try:
-                ignore = self.snapshot(str(folder / ".gitignore"))[0].decode("utf-8")
-                rules.extend(
-                    (folder, line.strip()) for line in ignore.splitlines() if line.strip() and not line.startswith("#")
-                )
-            except FileNotFoundError:
-                pass
             with self.directory(folder) as fd, os.scandir(fd) as entries:
                 names: list[tuple[str, bool]] = []
+                has_ignore = False
                 for entry in entries:
                     visited += 1
                     if visited > 20000:
                         raise ValueError("Discovery scan limit reached (20000 entries); narrow the path")
+                    if entry.name == ".gitignore":
+                        has_ignore = True
                     if entry.name in _PRUNED or entry.is_symlink():
                         continue
-                    names.append((entry.name, entry.is_dir(follow_symlinks=False)))
+                    # Count every entry, but avoid a guarded path walk for each
+                    # unrelated asset in an installed skill's references tree.
+                    directory = entry.is_dir(follow_symlinks=False)
+                    if directory or not filename or entry.name == filename:
+                        names.append((entry.name, directory))
+            if has_ignore:
+                try:
+                    ignore = self.snapshot(str(folder / ".gitignore"))[0].decode("utf-8")
+                    rules.extend(
+                        (folder, line.strip())
+                        for line in ignore.splitlines()
+                        if line.strip() and not line.startswith("#")
+                    )
+                except FileNotFoundError:
+                    pass
             for name, is_directory in sorted(names):
                 child = folder / name
                 try:
@@ -1033,12 +1043,12 @@ class CodingTools:
             if not (self.root / root).exists():
                 continue
             try:
-                paths = list(self.walk(root))
+                paths = list(self.walk(root, filename="SKILL.md"))
             except (OSError, ValueError) as error:
                 diagnostics.append(f"Skill discovery skipped {root}: {type(error).__name__}")
                 continue
             for path, is_directory in paths:
-                if is_directory or Path(path).name != "SKILL.md":
+                if is_directory:
                     continue
                 try:
                     name, description = self._skill_metadata(path)

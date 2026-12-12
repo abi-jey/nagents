@@ -6,9 +6,10 @@ import { wakeupRows } from "./wakeupFlow.js";
 import { TeamIcon } from "../team/TeamTree.js";
 import { MessageContent } from "./MessageContent.js";
 import { ActivityRecord } from "./ActivityRecord.js";
+import { ActivityStatus } from "./ActivityStatus.js";
 import { ResponseDetails, type ResponseDetailsProps } from "./ResponseDetails.js";
 import { agentLabels, hasAssistantContent, transcriptEntries } from "./agentLabels.js";
-import { ActivityLayout, activityCategory, activityLabels, activityState, hasDisplayableReasoning, importantActivity, itemKey, type ActivityGroup } from "./activityLayout.js";
+import { ActivityLayout, activityCategory, activityLabels, activitySummary, autoExpandActivity, hasDisplayableReasoning, itemKey, turnProgress, type ActivityGroup } from "./activityLayout.js";
 import type { ChatAppearance } from "../settings/appearance.js";
 import { ChannelAttachments, ChannelHeader } from "./ChannelMessage.js";
 import { LocalDeliveryCard, MediaToken } from "./LocalDelivery.js";
@@ -16,7 +17,7 @@ import { ArtifactImages } from "./ArtifactImages.js";
 import { UploadAttachment, UploadSession } from "./UploadAttachment.js";
 import { Icon } from "../../components/Icon.js";
 import { TextLinks } from "../../components/TextLinks.js";
-import { executionTarget, commandOutcomeDescription } from "./executionPresentation.js";
+import { commandOutcomeDescription } from "./executionPresentation.js";
 import { captionTime, conversationEntries } from "./captionPresentation.js";
 import { rememberDisclosure, revealAncestors } from "../../components/disclosures.js";
 import { scrollWithin } from "../../components/scrollWithin.js";
@@ -224,7 +225,7 @@ export function TranscriptItems({
     const hasContent = hasAssistantContent(entry);
     if (entry.kind === "assistant" && !hasContent && !hasReasoning) return null;
     const category = activityCategory(item);
-    if (importantActivity(item)) expandedRecords.current.add(entry.id);
+    if (autoExpandActivity(item)) expandedRecords.current.add(entry.id);
     const expanded = expandedRecords.current.has(entry.id) || !!category && appearance?.activity[category].details === "expanded";
     const lifecycleOpen = (disclosures.get(entry.id) ?? expanded) || opening.has(entry.id);
     const props: ResponseDetailsProps = { metadata: entry.responseMetadata, hideSummary: reasoning?.placement === "hidden",
@@ -241,7 +242,9 @@ export function TranscriptItems({
         data-run-id={entry.runId}
         tabIndex={-1}
       >
-        {entry.kind === "tool_change" ? <div className="tool-added-line" title={entry.text}>{entry.text}</div> : entry.delegation ? (
+        {entry.kind === "tool_change" ? <div className="tool-added-line" data-live={!entry.recorded || undefined} title={entry.text}>
+          <Icon name="plus" size={14} /><span>{entry.text}</span>
+        </div> : entry.delegation ? (
           <DelegationActivity item={entry.delegation}
             open={lifecycleOpen}
             toggle={open => toggle(entry.id, open)} inspect={inspectTask} />
@@ -312,9 +315,9 @@ export function TranscriptItems({
   return presentation.flatMap(item => {
     if (item.kind !== "activity_group") return [renderRecord(item)];
     const { label, icon } = activityLabels[item.category];
-    const state = activityState(item.items);
+    const { state, target, tone, live, key } = activitySummary(item.items);
     const keys = item.items.map(child => `activity:${itemKey(child)}`);
-    if (item.items.some(importantActivity)) expandedRecords.current.add(item.id);
+    if (item.items.some(autoExpandActivity)) expandedRecords.current.add(item.id);
     for (const child of item.items) {
       const record = records.current.get(itemKey(child));
       if (record?.contains(record.ownerDocument.activeElement)) revealedRecords.current.add(`activity:${itemKey(child)}`);
@@ -325,8 +328,8 @@ export function TranscriptItems({
     // New members inherit a user's group choice before a later split occurs.
     if (manual.length) for (const key of keys)
       if (!disclosures.has(key) && !inheritedDisclosures.current.has(key)) inheritedDisclosures.current.set(key, groupOpen);
-    const targets = [...new Set(item.items.flatMap(child => child.kind === "entry" ? [executionTarget(child.entry)] : child.kind === "thread" ? [child.thread.name] : []).filter(Boolean))].slice(0, 2).join(" · ");
     return [<details key={`group:${item.id}`} className="chat-activity-group" data-category={item.category}
+      data-live={live || undefined}
       data-state={state} data-record-key={item.id} data-disclosure-key={item.id} open={groupOpen}
       ref={element => { if (element) headers.current.set(item.id, element); else headers.current.delete(item.id); }}
       onToggle={event => {
@@ -337,8 +340,10 @@ export function TranscriptItems({
           toggle(key, event.currentTarget.open);
         }
       }}>
-      <summary aria-controls={item.items.map(recordId).join(" ")}><Icon name={icon} size={16} /><span className="chat-activity-label">{label}<span className="chat-activity-count">{item.items.length}</span></span>
-        {targets && <span className="chat-activity-target">{targets}</span>}{state && <span className="chat-activity-state" role="status">{state}</span>}
+      <summary aria-controls={item.items.map(recordId).join(" ")}><Icon name={icon} size={16} />
+        <span className="chat-activity-label">{label}<span key={item.items.length} className="chat-activity-count">{item.items.length}</span></span>
+        {target && <span key={key} className="chat-activity-target" title={target}>{target}</span>}
+        {state && <span className="chat-activity-state" role="status"><ActivityStatus label={state} tone={tone} /></span>}
         <Icon name="chevron" size={14} /></summary>
     </details>, ...item.items.map(child => renderRecord(child, item, groupOpen))];
   });
@@ -346,6 +351,7 @@ export function TranscriptItems({
 
 export function Conversation({
   entries: sourceEntries,
+  activeRunId = "",
   sessionId,
   demo,
   providerSetup,
@@ -362,6 +368,7 @@ export function Conversation({
   delegation,
 }: {
   entries: Entry[];
+  activeRunId?: string;
   sessionId: string;
   demo: boolean;
   providerSetup?: Bootstrap["provider_setup"];
@@ -380,6 +387,7 @@ export function Conversation({
   const flow = useRef(new DelegationFlow());
   const projected = delegation ? flow.current.project(sourceEntries, delegation) : sourceEntries;
   const entries = delegation?.parentId ? projected : wakeupRows(projected, sessionId);
+  const progress = turnProgress(sourceEntries, activeRunId, appearance);
   const feed = useRef<HTMLDivElement>(null);
   const isActive = useRef(active);
   isActive.current = active;
@@ -508,7 +516,7 @@ export function Conversation({
       lastUser.current = last.id;
     }
     restorePosition();
-  }, [entries, appearance]);
+  }, [entries, appearance, progress]);
   useLayoutEffect(() => { if (active) restorePosition(); }, [active]);
   useLayoutEffect(() => {
     const element = feed.current, view = element?.ownerDocument.defaultView;
@@ -669,6 +677,9 @@ export function Conversation({
           agentName={agentName}
           renderReasoning={renderReasoning}
         />
+        {progress && <div className="turn-progress" role="status">
+          <ActivityStatus label={progress} tone="active" />
+        </div>}
         </UploadSession.Provider>
         </MediaToken.Provider>
       </div>

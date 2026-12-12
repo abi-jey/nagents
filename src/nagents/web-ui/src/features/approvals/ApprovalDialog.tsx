@@ -99,7 +99,8 @@ export function ApprovalDialog({
           />
         )}
         <p className="muted">
-          {remoteOperation ? `This operation runs on ${remoteAgent}'s server. Review the exact inputs; signing in does not approve tools. Escape denies this call.` : "Review the inputs and proposed change, not just the description. Local tools are not sandboxed. Escape denies this call."}
+          {remoteOperation ? `This operation runs on ${remoteAgent}'s server. Review the exact inputs; signing in does not approve tools. Escape denies this call.`
+            : `Review the inputs${approval.preview ? " and proposed change" : ""}, not just the description. Local tools are not sandboxed. Escape denies this call.`}
         </p>
         {allowTool && <p className="muted" id="approval-scope">
           Always allow applies to this tool in all chats and agents in this workspace.

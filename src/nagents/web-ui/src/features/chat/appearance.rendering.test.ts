@@ -573,6 +573,15 @@ test("actual streamed successive-round calls merge into one Tools 2 live and aft
     assert.equal(entries[0]!.toolProgress, "streaming");
     await ui.render(entries);
     const firstId = entries[0]!.id;
+    const group = groups()[0];
+    assert.equal(group.dataset.state, "Preparing");
+    assert.match(group.querySelector(".chat-activity-target")!.textContent!, /Run command/);
+    const mark = group.querySelector(".activity-sweep")!;
+    assert.ok(mark);
+    send({ event: "tool_call_progress", generation_id: "diagnostic-generation-one", index: 0, id: "", name: "shell",
+      status: "streaming", arguments_text: '{"command":"first"' });
+    await ui.render(entries);
+    assert.equal(group.querySelector(".activity-sweep"), mark, "streaming does not restart the active mark");
     send({ event: "tool_call", generation_id: "diagnostic-generation-one", index: 0, id: "diagnostic-call-one", name: "shell",
       arguments: { command: "first" } });
     send({ event: "tool_execution_started", generation_id: "diagnostic-generation-one", index: 0, id: "diagnostic-call-one", name: "shell" });
@@ -593,15 +602,25 @@ test("actual streamed successive-round calls merge into one Tools 2 live and aft
     assert.equal(entries.at(-1)!.toolProgress, "streaming");
     await ui.render(entries);
     assert.equal(groups().length, 1, "mixed calls already share a group while arguments stream");
+    assert.equal(groups()[0], group);
+    assert.equal(group.dataset.state, "Preparing");
+    assert.match(group.querySelector(".chat-activity-target")!.textContent!, /Read file/);
+    assert.doesNotMatch(group.querySelector(".chat-activity-target")!.textContent!, /first|{"path"/);
     assert.equal(groups()[0].querySelector(".chat-activity-count")?.textContent, "2");
     send({ event: "tool_call", generation_id: "diagnostic-generation-two", index: 0, id: "diagnostic-call-two", name: "read_file",
       arguments: { path: "second" } });
     send({ event: "tool_execution_started", generation_id: "diagnostic-generation-two", index: 0, id: "diagnostic-call-two", name: "read_file" });
+    await ui.render(entries);
+    assert.equal(group.dataset.state, "Starting");
+    assert.match(group.querySelector(".chat-activity-target")!.textContent!, /second/);
     send({ event: "tool_result", generation_id: "diagnostic-generation-two", index: 0, id: "diagnostic-call-two", name: "read_file", result: "second result" });
     assert.equal(entries.at(-1)!.id, secondId);
     assert.equal(entries.at(-1)!.toolProgress, undefined);
     assert.equal(entries.at(-1)!.state, "Completed");
     await ui.render(entries);
+    assert.equal(group.dataset.state, "Done");
+    assert.ok(group.querySelector(".activity-check"));
+    assert.equal(group.querySelector(".activity-sweep"), null);
     const live = { groups: groups().length, counts: groups().map(group => group.querySelector(".chat-activity-count")?.textContent),
       order: [...ui.container.querySelectorAll<HTMLElement>("article.entry.tool")].map(row => row.dataset.recordKey) };
     const cold = new JSDOM(renderToStaticMarkup(createElement(Conversation, {

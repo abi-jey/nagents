@@ -16,6 +16,7 @@ from dataclasses import asdict
 from dataclasses import dataclass
 from dataclasses import field
 from dataclasses import replace
+from time import monotonic
 from typing import TYPE_CHECKING
 
 import anyio
@@ -132,6 +133,7 @@ class Run:
     draft_bytes: int = 0
     _context_reply_live: bool = False
     replay: RunReplay = field(default_factory=RunReplay)
+    reserved_at: float = field(default_factory=monotonic, repr=False)
 
     def snapshot(self) -> dict[str, object]:
         return {
@@ -284,9 +286,6 @@ class WebState:
         self.history = WebHistory(harness.agent.session.db_path, self.user_message)
         self.tasks = Tasks(self)
         self.queued_inputs = QueuedInputs(self)
-        self.tool_approvals = ToolApprovals(
-            harness.agent.session.db_path.with_name("tool-approvals.db"), harness.workspace
-        )
         # Preserve explicit custom persistence adapters. Their unlinked rows still
         # get stable SQLite history IDs, without fabricated ingress annotations.
         if type(harness.agent.session) is _HarnessSession:
@@ -304,6 +303,9 @@ class WebState:
             reserve=self.reserve_wakeup,
         )
         self.channels = ChannelHost(self)
+        self.tool_approvals = ToolApprovals(
+            harness.agent.session.db_path.with_name("tool-approvals.db"), harness.workspace, channels=self.channels
+        )
         self.session_agents = SessionAgents(self)
         self.responses = Responses(self)
         self.uploads = Uploads(self)
@@ -663,6 +665,17 @@ class WebState:
             "allow_tool": binding is not None,
             "allow_tool_persistent": binding.persistent if binding else False,
         }
+        if request.tool == "channel_configuration" and not request.session_id and engine is None:
+            reader = harness.resources.definition(request.tool)
+            if reader is not None and self.channels.owns_configuration_reader(reader):
+                # The generic custom-tool preview repeats the exact inputs.
+                # This host reader has no proposed write to review.
+                pending.record.update(
+                    description="Read recent channel configuration request statuses."
+                    if request.arguments.get("operation") == "status"
+                    else "Read installed connector schemas and public channel settings.",
+                    preview="",
+                )
         run.pending = pending
         self.status()
         approved = False
@@ -765,6 +778,8 @@ class WebState:
         transcript = DeliveryTranscript(
             capture=type(self.running_harness.agent.session) in {WebHistory, _HarnessSession}
         )
+        generation_at: float | None = None
+        first_output = False
         try:
             await self.channels.activity(run.session_id, True, run.source)
             await notices.start(live=True)
@@ -892,6 +907,25 @@ class WebState:
                                     bool(event.error),
                                 )
                             record = transcript.record(event)
+                        if not first_output and not record.get("session_id"):
+                            kind = record.get("event")
+                            if kind == "response_metadata" and generation_at is None:
+                                generation_at = monotonic()
+                            if generation_at is not None and (
+                                kind in ("tool_call_progress", "tool_call")
+                                or (kind == "text_chunk" and record.get("chunk"))
+                                or (kind == "text_done" and record.get("text"))
+                                or (kind == "response_metadata" and record.get("summary"))
+                            ):
+                                first_output = True
+                                now = monotonic()
+                                logger.info(
+                                    "First model output: run=%s event=%s preparation_ms=%.1f generation_ms=%.1f",
+                                    run.id,
+                                    kind,
+                                    (generation_at - run.reserved_at) * 1000,
+                                    (now - generation_at) * 1000,
+                                )
                         await notices.observe(record, live=True)
                         await self.send(run, record)
         except asyncio.CancelledError:
@@ -1013,7 +1047,10 @@ class WebState:
             run.outcome = "cancelled"
         finally:
             self.finish(run)
-            await self.executions.release_idle(run.session_id)
+            await self.executions.release_idle(
+                run.session_id,
+                keep_warm=run.outcome == "completed" and not work.channel and not run.voice and work.engine is None,
+            )
         return "interrupted" if run.outcome == "cancelled" else run.outcome
 
     async def compact_work(self, work: Work) -> str:
