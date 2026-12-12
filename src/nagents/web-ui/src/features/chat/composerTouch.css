@@ -11,6 +11,13 @@
 .has-touch-bar .composer-bottom > .primary,
 .has-touch-bar .composer-queue { padding-inline: 14px; }
 .composer-command-key { font-family: monospace; font-size: 18px; }
+@media (max-width: 399px) {
+  /* Keep Send alongside the tools, without reducing their hit areas. */
+  .has-touch-bar .attachment-picker > span,
+  .has-touch-bar .composer-tools .live-launch > span { display: none; }
+  .has-touch-bar .attachment-picker,
+  .has-touch-bar .composer-tools .live-launch { padding-inline: 0; width: 44px; }
+}
 .composer-delivery-help { flex-basis: 100%; color: var(--text-secondary); font-size: 11px; text-align: right; }
 @media (hover: none) and (pointer: coarse) {
   .composer-area { padding-bottom: max(8px, env(safe-area-inset-bottom, 0px)); }

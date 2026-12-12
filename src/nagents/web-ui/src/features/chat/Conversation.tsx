@@ -355,7 +355,11 @@ export function Conversation({
   const anchor = useRef<{ key: string; offset: number } | undefined>(undefined);
   const layout = useRef<{ width: number; height: number; contentHeight: number; top: number } | undefined>(undefined);
   const [newActivity, setNewActivity] = useState(false);
-  const [usageTip] = useState(() => usageTips[Math.floor(Math.random() * usageTips.length)]);
+  const [usageTip] = useState(() => {
+    if (typeof window !== "undefined" && window.matchMedia?.("(hover: none) and (pointer: coarse)").matches)
+      return "Tap / for commands. Return adds a new line.";
+    return usageTips[Math.floor(Math.random() * usageTips.length)];
+  });
   const [announcement, setAnnouncement] = useState("");
   const [disclosures, setDisclosures] = useState(new Map<string, boolean>());
   const empty = entries.length === 0;

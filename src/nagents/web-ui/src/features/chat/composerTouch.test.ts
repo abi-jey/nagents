@@ -22,6 +22,8 @@ for (const touch of [true, false]) test(`composer delivery actions on ${touch ? 
   try {
     await render();
     const input = container.querySelector("textarea")!;
+    assert.equal(input.placeholder, touch ? "What should we work on?" : "What should we work on? Type / for commands");
+    assert.equal(!!container.querySelector('[aria-label="Commands and skills"]'), touch);
     const enter = new dom.window.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
     await act(async () => { input.focus(); input.dispatchEvent(enter); });
     assert.equal(enter.defaultPrevented, !touch);

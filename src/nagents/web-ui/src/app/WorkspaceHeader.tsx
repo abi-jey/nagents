@@ -2,28 +2,10 @@ import { Icon } from "../components/Icon";
 import { ContextIndicator } from "../features/context/ContextIndicator";
 import type { Client } from "./useClient";
 import { TeamIcon } from "../features/team/TeamTree.js";
-import { useState } from "react";
+import { SignOut } from "./SignOut.js";
 import type { ReactNode } from "react";
 
 type Navigation = { navOpen: boolean; toggleNavigation: () => void; teamOpen?: boolean; toggleTeam?: () => void };
-
-function SignOut() {
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState(false);
-  async function signOut() {
-    setPending(true);
-    setError(false);
-    try {
-      const response = await fetch("/oauth2/logout", { method: "POST", referrerPolicy: "same-origin" });
-      if (!response.ok && response.status !== 401) throw new Error();
-      window.location.replace("/oauth2/signed-out");
-    } catch {
-      setPending(false);
-      setError(true);
-    }
-  }
-  return <button type="button" disabled={pending} onClick={() => void signOut()}>{error ? "Retry sign out" : "Sign out"}</button>;
-}
 
 export function WorkspaceTopbar({ title, agent, status, signOut, navOpen, toggleNavigation, teamOpen = false, toggleTeam }: Navigation & {
   title: string; agent?: ReactNode; status?: ReactNode; signOut?: boolean;

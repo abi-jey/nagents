@@ -1254,6 +1254,11 @@ button.deny:hover:not(:disabled) {
     gap: 6px;
     flex-shrink: 0;
   }
+  .topbar .sign-out { display: none; }
+  .topbar .team-toggle { min-width: 44px; }
+  .workspace-info { display: flex; align-items: center; gap: 8px; }
+  .workspace-info .workspace-trigger { min-width: 0; flex: 1; }
+  .workspace-info .sign-out { flex-shrink: 0; }
   .model {
     flex-direction: column;
     align-items: flex-start;
@@ -1265,6 +1270,29 @@ button.deny:hover:not(:disabled) {
     max-width: 100%;
   }
   .model span { max-width: 100%; margin-left: 0; font-size: 10px; }
+  /* Give the session title and agent one shared, full-height touch target. */
+  .model:has(.conversation-agent-trigger) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .model:has(.conversation-agent-trigger) h1 {
+    grid-area: 1 / 1;
+    padding-top: 3px;
+    line-height: 18px;
+    pointer-events: none;
+    z-index: 1;
+  }
+  .model .conversation-agent-trigger {
+    grid-area: 1 / 1;
+    width: 100%;
+    max-width: 100%;
+    min-height: 44px;
+    padding: 21px 0 2px;
+    gap: 4px;
+    font-size: 12px;
+  }
+  .conversation-agent-trigger > svg:first-child { display: none; }
   .mode-badge {
     font-size: 11px;
   }
@@ -1284,9 +1312,9 @@ button.deny:hover:not(:disabled) {
     display: none;
     position: fixed;
     z-index: 40;
-    inset: 0 auto 0 0;
+    inset: var(--app-viewport-top, 0px) auto auto 0;
     width: min(280px, calc(100vw - 40px));
-    height: 100dvh;
+    height: var(--app-viewport-height, 100dvh);
     border-right: 1px solid var(--border-group);
     box-shadow: 16px 0 48px #0004;
   }
@@ -1303,6 +1331,11 @@ button.deny:hover:not(:disabled) {
   .session-delete { opacity: 1; width: 44px; min-height: 44px; }
   .session { min-height: 44px; }
   .sidebar .sidebar-utility { min-height: 44px; width: 100%; }
+  .sidebar-utilities { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sidebar .sidebar-utility > svg:last-child { display: none; }
+  .sidebar .folder-create { min-width: 44px; justify-content: center; }
+  /* Keep a session row reachable when the search keyboard shrinks the visible viewport. */
+  .sidebar.open .sidebar-footer { max-height: clamp(52px, calc(var(--app-viewport-height, 100dvh) - 310px), 40%); }
   .conversation {
     flex: 1;
   }
@@ -1319,6 +1352,8 @@ button.deny:hover:not(:disabled) {
   .welcome h2 {
     font-size: 22px;
   }
+  .usage-tip { margin-block: 12px; padding-inline: 4px; }
+  #composer { max-height: clamp(44px, calc(var(--app-viewport-height, 100dvh) * .25), 160px); }
   .execution-detail {
     padding-inline: 3px;
   }
