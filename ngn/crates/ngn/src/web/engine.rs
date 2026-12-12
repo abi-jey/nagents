@@ -454,6 +454,60 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(created.status(), StatusCode::CREATED);
+        for content_type in [
+            "application/json; charset=UTF-8",
+            "application/json;charset=utf-8",
+        ] {
+            let response = app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method(Method::POST)
+                        .uri("/api/v1/sessions")
+                        .header("host", AUTHORITY)
+                        .header("origin", ORIGIN)
+                        .header("x-ngn-token", BROWSER_TOKEN)
+                        .header("content-type", content_type)
+                        .body(Body::from(r#"{"title":"Example"}"#))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::CREATED, "{content_type}");
+        }
+        let wrong_type = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::POST)
+                    .uri("/api/v1/sessions")
+                    .header("host", AUTHORITY)
+                    .header("origin", ORIGIN)
+                    .header("x-ngn-token", BROWSER_TOKEN)
+                    .header("content-type", "text/plain")
+                    .body(Body::from(r#"{"title":"Example"}"#))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(wrong_type.status(), StatusCode::FORBIDDEN);
+        let duplicate_type = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::POST)
+                    .uri("/api/v1/sessions")
+                    .header("host", AUTHORITY)
+                    .header("origin", ORIGIN)
+                    .header("x-ngn-token", BROWSER_TOKEN)
+                    .header("content-type", "application/json")
+                    .header("content-type", "text/plain")
+                    .body(Body::from(r#"{"title":"Example"}"#))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(duplicate_type.status(), StatusCode::FORBIDDEN);
         let unlisted = request(
             Method::GET,
             "/api/v1/experimental/anything",

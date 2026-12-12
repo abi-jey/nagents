@@ -19,15 +19,17 @@ import { dialogApproval, isArchive, teamAgents } from "./transcript.js";
 
 function AppearanceDialog({ close }: { close: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     const element = dialog.current;
     const previous = document.activeElement;
     element?.showModal();
-    return () => { element?.close(); if (previous instanceof HTMLElement) previous.focus(); };
+    heading.current?.focus();
+    return () => { element?.close(); if (previous instanceof HTMLElement && previous.isConnected) previous.focus(); };
   }, []);
   return <dialog ref={dialog} className="workspace-dialog native-appearance" aria-labelledby="native-settings-title"
     onCancel={event => { event.preventDefault(); close(); }}>
-    <header><h2 id="native-settings-title">Appearance</h2><button type="button" aria-label="Close settings" onClick={close}><Icon name="close" /></button></header>
+    <header><h2 id="native-settings-title" ref={heading} tabIndex={-1}>Appearance</h2><button type="button" aria-label="Close settings" onClick={close}><Icon name="close" /></button></header>
     <AppearanceSettings />
   </dialog>;
 }
@@ -50,6 +52,7 @@ export function NativeWorkspace() {
   const approval = view.connected ? pendingApproval(view) : undefined;
   const agents = teamAgents(session, config, view.tasks, !!run, approval);
   const inspected = agents.find(agent => agent.id === child?.task.session_id);
+  const childTitle = child?.task.title || child?.task.session_id || "Delegated agent";
   const sessions = view.sessions.map(item => ({
     id: item.id, title: item.title, updated_at: new Date(item.updated_at_ms).toISOString(),
     active_run_id: view.runs.find(run => run.session_id === item.id)?.id,
@@ -94,18 +97,19 @@ export function NativeWorkspace() {
       <PanelDivider side="sessions" collapsed={sidebarCollapsed} setCollapsed={setSidebarCollapsed} layout={panels} />
       <WorkspaceActivity sessionId={session}
         conversation={{ entries: view.entries, sessionId: session, appearance, active: !child, agentName: "Assistant",
+          workspaceName: config?.workspace.split(/[\\/]/).filter(Boolean).at(-1),
           demo: demo && !archive, canSubmit, submit,
           providerSetup: config && !config.model && !demo && !archive ? {
             configured: false, message: "No provider is configured. Set up an ngn provider on the host before sending a message.",
           } : undefined }}
-        task={child && <section className="focused-task-conversation" aria-label={`${child.task.title} conversation`}>
+        task={child && <section className="focused-task-conversation" aria-label={`${childTitle} conversation`}>
           <header className="focused-task-header"><button type="button" className="task-back" onClick={() => { client.inspect(""); focusComposer(); }}>
             <Icon name="chevron" size={14} />Assistant</button>
-            <div><h2>{child.task.title}</h2><span className="focused-task-model">Depth {child.task.depth} · {child.task.read_only ? "Read-only agent" : "Inspect-only conversation"}</span></div>
+            <div><h2>{childTitle}</h2><span className="focused-task-model">Depth {child.task.depth} · {child.task.read_only ? "Read-only agent" : "Inspect-only conversation"}</span></div>
             {inspected && <AgentState agent={inspected} />}
           </header>
           <Conversation key={child.task.run_id} entries={child.entries} sessionId={child.task.session_id}
-            appearance={appearance} demo={false} canSubmit={false} submit={() => {}} agentName={child.task.title} />
+            appearance={appearance} demo={false} canSubmit={false} submit={() => {}} agentName={childTitle} parentAgentName="Assistant" />
         </section>}
         composer={<footer className="composer-area">
           <div id="approval-waiting-slot" />

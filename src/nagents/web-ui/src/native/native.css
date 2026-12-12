@@ -9,7 +9,8 @@
 .native-queue-items li, .native-receipt { border-top: 1px solid var(--border-group); padding-block: 6px; }
 .native-receipt small { display: block; overflow-wrap: anywhere; }
 .native-controls pre { margin: 4px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.native-appearance .appearance-settings { margin-top: 12px; }
+.native-appearance { width: min(640px, calc(100vw - 32px)); overflow: auto; }
+.native-appearance .appearance-settings { margin-top: 8px; padding: 12px 4px 4px; }
 
 @media (max-width: 760px) {
   .native-connection { font-size: 10px; }

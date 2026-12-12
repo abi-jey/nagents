@@ -86,7 +86,8 @@ class Wakeups:
             self._discarded, _, removed = self._events.popleft()
             self._bytes -= removed
 
-    def lifecycle(self, wakeup: Wakeup, status: str, *, run_id: str = "") -> None:
+    def lifecycle(self, wakeup: Wakeup, status: str, *, run_id: str = "") -> str:
+        occurred_at = datetime.now(UTC).isoformat()
         record: dict[str, object] = {
             "event": "wakeup",
             "schema_version": 1,
@@ -94,8 +95,21 @@ class Wakeups:
             "run_id": run_id or wakeup.run_id,
             **wakeup.summary(),
             "status": status,
+            "occurred_at": occurred_at,
         }
         self.publish(record)
+        return occurred_at
+
+    def outcomes(self, root_session_id: str) -> list[dict[str, object]]:
+        """Retained exceptions to a schedule or firing, including runs cancelled before writing context."""
+        return [
+            event
+            for _, event, _ in self._events
+            if event["root_session_id"] == root_session_id
+            and event.get("event") == "wakeup"
+            and not event.get("session_id")
+            and event.get("status") in ("cancelled", "failed")
+        ]
 
     def schedule(
         self, root_session_id: str, run_id: str, chain: Chain, session_id: str, delay: float, reason: str

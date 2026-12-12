@@ -130,7 +130,7 @@ function savedDelegationHistory(): Snapshot["history"] {
   ];
 }
 
-test("a visible streamed status keeps its DOM, inspection and focus when lifecycle evidence arrives", async () => {
+test("a streamed status transfers its open inspection and keyboard focus to the verified delegation", async () => {
   const ui = browserFixture();
   let entries = delegateResult(delegateCall([]));
   entries = appendEvent(entries, {
@@ -159,15 +159,34 @@ test("a visible streamed status keeps its DOM, inspection and focus when lifecyc
     });
     entries = taskStarted(entries);
     await ui.render(entries);
-    assert.equal(ui.container.querySelector(`[data-record-key="${key}"]`), article);
-    assert.equal(article.parentElement, parent);
-    assert.equal(article.querySelector("details.execution-record"), details);
-    assert.equal(details.open, true);
-    assert.equal(parent.hidden, false);
-    assert.equal(ui.container.ownerDocument.activeElement, summary);
-    assert.equal(ui.container.querySelectorAll(".delegation-evidence").length, 1);
-    assert.doesNotMatch(ui.container.querySelector(".delegation-evidence")?.textContent || "", /Status check/);
+    assert.equal(ui.container.querySelector(`[data-record-key="${key}"]`), null);
+    assert.equal(ui.container.querySelector(".chat-activity-group"), null);
+    const moved = ui.container.querySelector<HTMLElement>(`.delegation-evidence[open] [data-evidence-id="${key}"]`)!;
+    assert.ok(moved);
+    assert.equal(moved.closest<HTMLElement>(".delegation-details")?.hidden, false);
+    assert.equal(ui.container.ownerDocument.activeElement, moved);
+    assert.match(moved.textContent || "", /Status check/);
+    await ui.render(entries);
+    assert.equal(ui.container.ownerDocument.activeElement, moved);
+    assert.ok(moved.closest(".delegation-evidence[open]"));
   } finally { await ui.close(); }
+});
+
+test("saved single-child status checks join the same retained result as live checks", () => {
+  const task = historyTask("task-willow", "gentle willow", "mini", "Verified result");
+  const entries = fromHistory({ session_id: "root", retained_tasks: [task], history: [
+    ...savedDelegationHistory(),
+    { role: "assistant", content: "", name: "", tool_call_id: "", tool_calls: [
+      { id: "poll", name: "agent_status", arguments: { session_id: task.session_id } },
+    ] },
+    { role: "tool", content: JSON.stringify({ session_id: task.session_id, status: "completed", result: "Poll text" }),
+      name: "agent_status", tool_call_id: "poll", tool_calls: [] },
+  ] });
+  const rows = new DelegationFlow().project(entries, options([taskAgent(task)]));
+  assert.equal(rows.some(row => row.callId === "poll"), false);
+  const results = rows.filter(row => row.delegation?.kind === "result");
+  assert.deepEqual(results.map(row => row.text), ["Verified result"]);
+  assert.equal(results[0].delegation?.sources.filter(source => source.callId === "poll").length, 1);
 });
 
 test("cold history joins string delegate acknowledgements to completed retained tasks without synthetic notices", () => {

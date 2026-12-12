@@ -70,8 +70,18 @@ export function App() {
     if (isProfileTarget(target)) { setConfiguredAgent(""); openAgentSettings(profileSelection(target).profile); }
     else setConfiguredAgent(target);
   }
+  const workspaceName = client.sessions.config?.workspace.split(/[\\/]/).filter(Boolean).at(-1) || "";
   useEffect(() => {
-    if (client.navigationRequest) { setNavOpen(true); setSidebarCollapsed(false); }
+    document.title = workspaceName ? `${workspaceName} — ngn` : "ngn";
+  }, [workspaceName]);
+  useEffect(() => {
+    if (!client.navigationRequest) return;
+    setNavOpen(true);
+    setSidebarCollapsed(false);
+    const frame = requestAnimationFrame(() => {
+      document.querySelector<HTMLElement>(".session-search input, .sidebar .session:not(:disabled)")?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
   }, [client.navigationRequest]);
 
   async function select(id?: string) {
@@ -96,7 +106,7 @@ export function App() {
         <PanelDivider side="sessions" collapsed={sidebarCollapsed} setCollapsed={setSidebarCollapsed} layout={panels} />
         <WorkspaceActivity sessionId={client.sessions.sessionId}
           task={client.team.selected && <TaskConversation appearance={appearance} team={client.team} agents={agents} arrivals={arrivals} activity={client.chat.taskActivity} token={client.sessions.config?.token || ""} sessionId={client.sessions.sessionId} configureConnection={name => openAgentSettings(name)} back={() => { client.team.select(""); requestAnimationFrame(() => composer.current?.focus({ preventScroll: true })); }} />}
-          conversation={{ appearance, agentName: root.name, token: client.sessions.config?.token || "", active: !client.team.selected,
+          conversation={{ appearance, agentName: root.name, workspaceName, token: client.sessions.config?.token || "", active: !client.team.selected,
             entries: client.chat.entries, sessionId: client.sessions.sessionId, demo: !!client.sessions.config?.demo,
             providerSetup: root.providerKind === "a2a" ? undefined : client.sessions.config?.provider_setup, canSubmit: client.available.submit, submit: value => void submit(value),
             delegation: { agents, profiles: client.team.profiles, activity: client.chat.taskActivity, inspect: client.team.select } }}
@@ -111,7 +121,7 @@ export function App() {
       </main>
       {configuredAgent && configured && <AgentConfiguration key={`${client.sessions.sessionId}:${configuredAgent}`} agent={configured} token={client.sessions.config?.token || ""} sessionId={client.sessions.sessionId} changed={client.team.refresh} close={() => setConfiguredAgent("")}
         configureDefinition={client.team.profiles.some(profile => profile.id === configured.profile) ? () => { setConfiguredAgent(""); openAgentSettings(configured.profile); } : undefined} />}
-      {client.sessions.config && <AgentNavigator key={client.sessions.config.token} request={navigatorRequest} token={client.sessions.config.token} audio={navigatorAudio}
+      {client.sessions.config && <AgentNavigator key={client.sessions.config.workspace} request={navigatorRequest} token={client.sessions.config.token} audio={navigatorAudio}
         close={() => setNavigatorRequest(undefined)} changed={settingsChanged} acceptSettings={acceptSettings}
         catalogRevision={JSON.stringify(client.team.profiles.map(profile => [profile.id, profile.name, profile.description, profile.remote_name, profile.remote_description, profile.metadata_status, profile.provider, profile.model]))}
         workspaceName={client.sessions.config.workspace.split(/[\\/]/).filter(Boolean).at(-1) || "Workspace"} />}

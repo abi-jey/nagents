@@ -167,6 +167,10 @@ export function ProvidersPanel({ token, blocked, applied, scope, openGlobal, onD
   const contextWindow = Number(draft?.context_window || 0);
   const connectionWindowValid = Number.isSafeInteger(contextWindow) && contextWindow >= 0 && contextWindow <= 1_000_000_000;
   const contextValid = connectionWindowValid && validWindows(draft?.model_context_windows || []);
+  const namePattern = /^[a-z][a-z0-9_\-]{0,63}$/;
+  const nameError = !name || editing ? "" : !namePattern.test(name)
+    ? "Use up to 64 characters. Start with a lowercase letter, then use lowercase letters, numbers, hyphens or underscores."
+    : Object.hasOwn(registry.providers, name) ? `A connection named ${name} already exists.` : "";
   const route = `${endpoint}/${encodeURIComponent(name)}`;
   const locallySaved = scope === "global" || registry.origins?.[name] === "workspace";
   function changeEditor(next: () => void) {
@@ -226,7 +230,11 @@ export function ProvidersPanel({ token, blocked, applied, scope, openGlobal, onD
       {inherited && <><p>Edit this connection in Global settings. You can select it for this workspace here.</p>
         {openGlobal && <button type="button" disabled={busy || blocked} onClick={openGlobal}>Switch to Global settings</button>}</>}
       <fieldset className="provider-fields" disabled={inherited || busy || blocked}>
-      <label>Connection name <input value={name} disabled={editing} autoComplete="off" pattern="[a-z][a-z0-9_-]{0,63}" onChange={event => setName(event.target.value)} /></label>
+      <label>Connection name <input value={name} disabled={editing} autoComplete="off" pattern={namePattern.source} placeholder="e.g. openai-main"
+        aria-invalid={!!nameError} onChange={event => setName(event.target.value)} />
+        {nameError ? <small className="error-text" role="alert">{nameError}</small>
+          : !editing && <small>Start with a lowercase letter. Use lowercase letters, numbers, hyphens or underscores.</small>}
+      </label>
        <label>Provider type <select value={draft.kind} onChange={event => edit({ ...defaultProfile(event.target.value, registry.kinds), request_timeout: draft.request_timeout, session_id_header: draft.session_id_header })}>
         {Object.entries(registry.kinds).map(([id, kind]) => <option key={id} value={id}>{kind.label}</option>)}
       </select></label>
@@ -279,7 +287,7 @@ export function ProvidersPanel({ token, blocked, applied, scope, openGlobal, onD
       </fieldset>
       {login && scope === "workspace" && editing && name === registry.active && name === loginConnection && !connectionDirty && draft.kind === "openai" && ["auto", "chatgpt", "codex"].includes(draft.auth) && <div className="provider-login"><p>Sign in for the active workspace connection, {name}. Credentials stay on the ngn server.</p><button type="button" disabled={busy || blocked} onClick={login}>Sign in with ChatGPT</button></div>}
       <div className="settings-model-controls">
-        {!inherited && <button type="button" disabled={busy || blocked || !timeoutValid || !sessionHeaderValid || !contextValid || !/^[a-z][a-z0-9_-]{0,63}$/.test(name) || (!editing && !!registry.providers[name])} onClick={() => void action(async () => (await (await request(route, token, { revision: registry.revision, profile: { ...draft, request_timeout: timeout, context_window: contextWindow,
+        {!inherited && <button type="button" disabled={busy || blocked || !timeoutValid || !sessionHeaderValid || !contextValid || !name || !!nameError} onClick={() => void action(async () => (await (await request(route, token, { revision: registry.revision, profile: { ...draft, request_timeout: timeout, context_window: contextWindow,
           model_context_windows: Object.fromEntries(draft.model_context_windows.map(row => [row.model.trim(), Number(row.tokens)])) } }, undefined, "PUT")).json()) as ProviderRegistry, `Saved ${name} to ${scope} settings.`, true)}>Save connection</button>}
         {editing && registry.providers[name] && <>
           {bindingProvider === undefined && <button type="button" disabled={busy || blocked || (name === registry.active && !registry.inherited_active) || connectionDirty} onClick={() => activate(name)}>Make active</button>}

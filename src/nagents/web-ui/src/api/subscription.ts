@@ -64,6 +64,7 @@ export function validSnapshot(value: unknown): value is Snapshot {
   return object(value) && typeof value.session_id === "string" && sessions(value.sessions) &&
     (value.agent_selection === undefined || validSessionAgent(value.agent_selection) && value.agent_selection.session_id === value.session_id) &&
     (value.activity_cursor === undefined || integer(value.activity_cursor)) && activeRun(value.active_run) && activeRuns(value.active_runs) &&
+    (value.wakeup_outcomes === undefined || Array.isArray(value.wakeup_outcomes) && value.wakeup_outcomes.every(validRecord)) &&
     Array.isArray(value.history) && value.history.every((item: unknown) => object(item) &&
       ["role", "content", "name", "tool_call_id"].every((key) => typeof item[key] === "string") &&
       (item.message_id === undefined || typeof item.message_id === "string") &&

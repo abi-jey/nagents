@@ -101,6 +101,8 @@ export function Composer({
   sendLabel?: string;
 }) {
   const form = useRef<HTMLFormElement>(null);
+  const dragDepth = useRef(0);
+  const [dragging, setDragging] = useState(false);
   const [touch, setTouch] = useState(() => typeof window !== "undefined" && !!window.matchMedia?.("(hover: none) and (pointer: coarse)").matches);
   useEffect(() => {
     const media = window.matchMedia?.("(hover: none) and (pointer: coarse)");
@@ -110,10 +112,13 @@ export function Composer({
     media.addEventListener("change", update);
     return () => media.removeEventListener("change", update);
   }, []);
+  const apple = typeof navigator !== "undefined" && /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent || "");
+  const queueShortcut = apple ? "⌘+Enter" : "Ctrl+Enter";
   // While work runs, a message steers the active turn by default; Ctrl/Cmd+Enter
   // (or Queue on touch) waits until the current work finishes instead.
-  const delivering = running && deliveryEnabled && !prompt.trimStart().startsWith("/");
+  const delivering = running && deliveryEnabled && (!commandsEnabled || !prompt.trimStart().startsWith("/"));
   const deliveryChoices = touch && delivering;
+  const canDrop = !!addAttachments && !attachmentsDisabled && attachmentTypes.length > 0;
   const ready = canSubmit && !submitting && !stopping && !!(prompt.trim() || hasAttachments);
   const keepFocus = (event: MouseEvent) => event.preventDefault();
 
@@ -151,28 +156,48 @@ export function Composer({
     if (!command) return;
     setPrompt(`/${command.name} `);
     setDismissed("");
+    form.current?.querySelector("textarea")?.focus({ preventScroll: true });
   }
   return (
     <form
       ref={form}
-      className={`chat-composer${voiceLayout ? " has-live-voice" : ""}${touch ? " has-touch-bar" : ""}${deliveryChoices ? " has-delivery-choices" : ""}`}
+      className={`chat-composer${voiceLayout ? " has-live-voice" : ""}${touch ? " has-touch-bar" : ""}${deliveryChoices ? " has-delivery-choices" : ""}${dragging ? " is-dragging" : ""}`}
       onPaste={(event) => {
         const files = [...event.clipboardData.files];
         if (files.length && addAttachments && !attachmentsDisabled) { event.preventDefault(); addAttachments(files); }
       }}
-      onDragOver={(event) => { if (event.dataTransfer.types.includes("Files")) event.preventDefault(); }}
-      onDrop={(event) => { if (event.dataTransfer.files.length) { event.preventDefault(); if (!attachmentsDisabled) addAttachments?.([...event.dataTransfer.files]); } }}
+      onDragEnter={(event) => {
+        if (!canDrop || !event.dataTransfer.types.includes("Files")) return;
+        dragDepth.current++; setDragging(true);
+      }}
+      onDragOver={(event) => {
+        if (!event.dataTransfer.types.includes("Files")) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = canDrop ? "copy" : "none";
+      }}
+      onDragLeave={() => {
+        if (dragDepth.current > 0) dragDepth.current--;
+        if (dragDepth.current === 0) setDragging(false);
+      }}
+      onDrop={(event) => {
+        dragDepth.current = 0; setDragging(false);
+        if (!event.dataTransfer.files.length) return;
+        event.preventDefault();
+        if (canDrop) addAttachments([...event.dataTransfer.files]);
+      }}
       onSubmit={(event) => {
         event.preventDefault();
         if (ready) submit(delivering ? "steer" : undefined);
       }}
     >
+      {dragging && canDrop && <div className="composer-drop-hint" aria-hidden="true">Drop files to attach</div>}
       {suggesting && (!!matches.length || skillsLoading || skillsError) && <div className="slash-menu">
       {!!matches.length && <ul id="slash-commands" role="listbox" aria-label="Commands and skills">
         {matches.map((command, index) => <li key={command.name} role="presentation"><button type="button"
           id={`slash-command-${command.name}`} role="option" aria-selected={index === selected} tabIndex={-1}
+          onPointerMove={event => { if (event.pointerType === "mouse" && selected !== index) setSelection({ prompt, index }); }}
           onPointerDown={event => event.preventDefault()} onClick={() => choose(index)}>
-          <span className="slash-command-name"><code>/{command.name}</code>{command.skill && <span className="slash-kind">Skill</span>}</span><span>{command.description}</span>
+          <span className="slash-command-name"><code>/{command.name}</code>{command.skill && <span className="slash-kind">Skill</span>}</span><span className="slash-command-description">{command.description}</span>
         </button></li>)}
       </ul>}
       {(skillsLoading || skillsError) && <div className="slash-catalog-status"><span role="status">{skillsError || "Loading skills…"}</span>
@@ -188,8 +213,9 @@ export function Composer({
       <ComposerInput
         inputRef={inputRef}
         id="composer"
+        aria-haspopup={commandsEnabled ? "listbox" : undefined}
         aria-describedby="composer-help"
-        aria-autocomplete="list"
+        aria-autocomplete={commandsEnabled ? "list" : undefined}
         aria-controls={matches.length ? "slash-commands" : undefined}
         aria-activedescendant={matches[selected] ? `slash-command-${matches[selected].name}` : undefined}
         placeholder={
@@ -232,7 +258,11 @@ export function Composer({
       <div className="composer-bottom">
         <div className="composer-tools">
         {touch && commandsEnabled && <button type="button" className="composer-command-key" aria-label="Commands and skills" disabled={disabled}
-          onMouseDown={keepFocus} onClick={() => { setDismissed(""); setPrompt(prompt.startsWith("/") ? prompt : `/${prompt}`); }}> / </button>}
+          onMouseDown={keepFocus} onClick={() => {
+            setDismissed("");
+            setPrompt(prompt.startsWith("/") ? prompt : `/${prompt}`);
+            form.current?.querySelector("textarea")?.focus({ preventScroll: true });
+          }}> / </button>}
         {!!attachmentTypes.length && <label className="attachment-picker"><Icon name="paperclip" size={17} /><span>Attach</span>
           <input type="file" aria-label="Attach files" multiple accept={attachmentTypes.join(",")} disabled={attachmentsDisabled}
             onChange={(event) => { addAttachments?.([...event.currentTarget.files || []]); event.currentTarget.value = ""; }} />
@@ -244,7 +274,7 @@ export function Composer({
         <span id="composer-help" className="sr-only">{touch ? deliveryEnabled
           ? "Return adds a new line. Use Send, or Steer after current tools and Queue after current work."
           : `Return adds a new line. Use ${sendLabel} to submit.`
-          : delivering ? "Enter steers the current work. Ctrl+Enter queues after it. Shift+Enter for a new line."
+          : delivering ? `Enter steers the current work. ${queueShortcut} queues after it. Shift+Enter for a new line.`
           : "Enter to submit. Shift+Enter for a new line."}{commandsEnabled && " Type / for commands; use arrows and Tab to choose. Escape closes suggestions."}</span>
         {running && (
           <button type="button" className="cancel" onMouseDown={touch ? keepFocus : undefined} onClick={cancel} disabled={stopping} aria-label="Stop run">
@@ -253,12 +283,13 @@ export function Composer({
         )}
         {deliveryChoices && <button type="button" className="composer-queue" disabled={!ready}
           title="Wait until current work finishes" onMouseDown={keepFocus} onClick={() => { if (ready) submit("queue"); }}>Queue</button>}
+        {delivering && !touch && <span className="composer-delivery-hint" aria-hidden="true"><kbd>Enter</kbd> steers · <kbd>{queueShortcut}</kbd> queues</span>}
         <button
           type="submit"
           className="primary"
           disabled={!ready}
           onMouseDown={touch ? keepFocus : undefined}
-          title={delivering ? `Steer after current tools finish, without interrupting${touch ? "" : " (Enter). Ctrl+Enter queues after current work"}`
+          title={delivering ? `Steer after current tools finish, without interrupting${touch ? "" : ` (Enter). ${queueShortcut} queues after current work`}`
             : sendLabel === "Queue" ? "Queue message" : "Send message"}
         >
           {submitting ? "Sending…" : delivering ? "Steer" : sendLabel}

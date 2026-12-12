@@ -70,6 +70,18 @@ class VoiceInput:
     consumed: bool = False
 
 
+@dataclass
+class WakeupInput:
+    session_id: str
+    wakeup_id: str
+    run_id: str
+    due_at: str
+    fired_at: str
+    owner: asyncio.Task[object] | None = None
+    expected: tuple[str | None, ...] = ()
+    consumed: bool = False
+
+
 class _InputIdentity(AgentPlugin):
     def __init__(self, session: WebHistory) -> None:
         self.session = session
@@ -96,6 +108,10 @@ class WebHistory(_HarnessSession):
         if voice is not None and not voice.consumed and not voice.expected and session_id == voice.session_id:
             voice.owner = asyncio.current_task()
             voice.expected = self._message_values(session_id, message)
+        wake = self.wakeup.get()
+        if wake is not None and not wake.consumed and not wake.expected and session_id == wake.session_id:
+            wake.owner = asyncio.current_task()
+            wake.expected = self._message_values(session_id, message)
 
     def __init__(self, path: Path, received: Callable[[str, dict[str, object]], None]) -> None:
         super().__init__(path)
@@ -103,6 +119,7 @@ class WebHistory(_HarnessSession):
         self.received = received
         self.ingress: ContextVar[Ingress | None] = ContextVar("ngn_web_ingress", default=None)
         self.voice: ContextVar[VoiceInput | None] = ContextVar("ngn_web_voice_input", default=None)
+        self.wakeup: ContextVar[WakeupInput | None] = ContextVar("ngn_web_wakeup_input", default=None)
         self.identity = _InputIdentity(self)
         self._annotations_ready = False
         self._annotations_lock = asyncio.Lock()
@@ -129,6 +146,11 @@ class WebHistory(_HarnessSession):
                             "history_id INTEGER PRIMARY KEY REFERENCES v2_messages(id), "
                             "transcript TEXT NOT NULL)"
                         )
+                        db.execute(
+                            "CREATE TABLE IF NOT EXISTS ngn_web_wakeup_origins ("
+                            "history_id INTEGER PRIMARY KEY REFERENCES v2_messages(id), "
+                            "wakeup_id TEXT NOT NULL, run_id TEXT NOT NULL, due_at TEXT NOT NULL, fired_at TEXT NOT NULL)"
+                        )
                         # Core clear/delete operations use independent SQLite
                         # connections. A trigger keeps projection removal atomic
                         # even when that connection has foreign_keys disabled.
@@ -137,9 +159,22 @@ class WebHistory(_HarnessSession):
                             "BEFORE DELETE ON v2_messages BEGIN "
                             "DELETE FROM ngn_web_voice_messages WHERE history_id = OLD.id; END"
                         )
+                        db.execute(
+                            "CREATE TRIGGER IF NOT EXISTS ngn_web_wakeup_delete BEFORE DELETE ON v2_messages BEGIN "
+                            "DELETE FROM ngn_web_wakeup_origins WHERE history_id = OLD.id; END"
+                        )
 
                     await self.store._transaction(create)
                     self._annotations_ready = True
+
+    @contextmanager
+    def waking(self, wake: WakeupInput | None) -> Iterator[None]:
+        """Bind the root wake-up input without putting host IDs in model context."""
+        token = self.wakeup.set(wake)
+        try:
+            yield
+        finally:
+            self.wakeup.reset(token)
 
     @contextmanager
     def admitted(self, work: Work, run_id: str) -> Iterator[None]:
@@ -177,6 +212,11 @@ class WebHistory(_HarnessSession):
         ingress = self.ingress.get()
         values = self._message_values(session_id, message)
         voice = self.voice.get()
+        wake = self.wakeup.get()
+        if wake and not wake.consumed and wake.owner is asyncio.current_task() and wake.session_id == session_id:
+            wake.consumed = True
+            if message.role == "user" and wake.expected == values and ingress is None and voice is None:
+                return await self._add_wakeup(wake, values)
         if (
             voice is not None
             and not voice.consumed
@@ -232,6 +272,24 @@ class WebHistory(_HarnessSession):
         # A cancellation racing commit still finishes the association and its
         # notification before propagating; restart snapshots never guess IDs.
         return await finish_on_cancel(persist())
+
+    async def _add_wakeup(self, wake: WakeupInput, values: tuple[str | None, ...]) -> int:
+        def insert(db: sqlite3.Connection) -> int:
+            cursor = db.execute(
+                "INSERT INTO v2_messages(session_id, role, content, tool_calls, tool_call_id, name) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                values,
+            )
+            history_id = cursor.lastrowid
+            assert history_id is not None
+            db.execute("UPDATE v2_sessions SET updated_at = CURRENT_TIMESTAMP WHERE id = ?", (wake.session_id,))
+            db.execute(
+                "INSERT INTO ngn_web_wakeup_origins VALUES (?, ?, ?, ?, ?)",
+                (history_id, wake.wakeup_id, wake.run_id, wake.due_at, wake.fired_at),
+            )
+            return history_id
+
+        return await finish_on_cancel(self.store._transaction(insert))
 
     @staticmethod
     def _insert_ingress(db: sqlite3.Connection, work: Work, values: tuple[str | None, ...]) -> int:
@@ -358,6 +416,7 @@ class WebHistory(_HarnessSession):
             "FROM (SELECT upload_id, filename, media_type, byte_length, inbox_id, position "
             "FROM ngn_web_uploads ORDER BY position) u WHERE u.inbox_id = i.id) AS upload_metadata, "
             "v.transcript AS voice_transcript, vo.voice_session_id AS voice_session_id, "
+            "w.wakeup_id, w.run_id AS wakeup_run_id, w.due_at, w.fired_at, "
             "f.content AS fork_content, (SELECT json_group_array(json_object('upload_id', u.upload_id, "
             "'filename', u.filename, 'media_type', u.media_type, 'byte_length', u.byte_length)) "
             "FROM (SELECT * FROM ngn_fork_message_uploads ORDER BY position) u "
@@ -365,6 +424,7 @@ class WebHistory(_HarnessSession):
             "FROM v2_messages m "
             "LEFT JOIN ngn_web_voice_messages v ON v.history_id = m.id "
             "LEFT JOIN ngn_web_voice_origins vo ON vo.history_id = m.id "
+            "LEFT JOIN ngn_web_wakeup_origins w ON w.history_id = m.id "
             "LEFT JOIN ngn_fork_message_display f ON f.history_id = m.id "
             "LEFT JOIN ngn_web_message_origins o ON o.history_id = m.id "
             "LEFT JOIN ngn_web_inbox i ON i.id = o.inbox_id AND i.session_id = m.session_id"
@@ -388,6 +448,14 @@ class WebHistory(_HarnessSession):
             "ingress_id": "",
             "source_verified": False,
         }
+        if row["wakeup_id"] and message.role == "user":
+            record["wakeup"] = {
+                "wakeup_id": row["wakeup_id"],
+                "run_id": row["wakeup_run_id"],
+                "due_at": row["due_at"],
+                "fired_at": row["fired_at"],
+            }
+            return record
         if row["voice_transcript"] is not None and message.role == "user":
             record.update(content=str(row["voice_transcript"]), parts=[], voice_verified=True)
             if row["voice_session_id"]:

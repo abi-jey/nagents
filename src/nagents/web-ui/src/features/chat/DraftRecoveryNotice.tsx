@@ -1,9 +1,10 @@
 import type { OrphanedDraft } from "./drafts.js";
 
-export function DraftRecoveryNotice({ drafts, disabled, recover }: {
+export function DraftRecoveryNotice({ drafts, disabled, recover, discard }: {
   drafts: readonly OrphanedDraft[];
   disabled: boolean;
   recover(id: string): void;
+  discard?(id: string): void;
 }) {
   if (!drafts.length) return null;
   return <section className="draft-recovery" aria-label="Unsent draft recovery">
@@ -13,7 +14,10 @@ export function DraftRecoveryNotice({ drafts, disabled, recover }: {
         <summary>Unsent draft {index + 1}<span>{draft.text.replace(/\s+/g, " ").trim().slice(0, 100) || `${draft.text.length} characters`}</span></summary>
         <textarea readOnly value={draft.text} aria-label={`Original unsent draft ${index + 1}`} rows={5} />
       </details>
-      <button type="button" disabled={disabled} onClick={() => recover(draft.sessionId)} aria-label={`Recover draft ${index + 1}`}>Recover draft</button>
+      <div className="draft-recovery-actions">
+        <button type="button" disabled={disabled} onClick={() => recover(draft.sessionId)} aria-label={`Recover draft ${index + 1}`}>Recover draft</button>
+        {discard && <button type="button" onClick={() => discard(draft.sessionId)} aria-label={`Discard draft ${index + 1}`}>Discard</button>}
+      </div>
     </div>)}
   </section>;
 }

@@ -171,7 +171,21 @@ test("an unparsed streamed status request remains standalone until its direct ch
   assert.equal(projected.some(entry => entry.kind === "tool" && entry.title === "agent_status"), true);
 });
 
-test("a status already displayed before lifecycle evidence stays visible when the child is later verified", () => {
+test("invalid or differently scoped status receipts remain inspectable even with a matching child ID", () => {
+  const base = taskCompleted(taskStarted(delegateResult(delegateCall([]))));
+  for (const response of [
+    { error: "Unavailable" }, { status: "unknown" },
+    { status: "running", parent_session_id: "other" }, { status: "completed", activation: 1 },
+  ]) {
+    const entries = statusPoll(base, "mismatched").map(entry => entry.callId === "mismatched"
+      ? { ...entry, result: JSON.stringify({ session_id: "child", ...response }) } : entry);
+    const rows = new DelegationFlow().project(entries, options([agent("child")]));
+    assert.ok(rows.some(row => row.callId === "mismatched"));
+    for (const row of delegationRows(rows)) assert.deepEqual(statusSources(row), []);
+  }
+});
+
+test("a status already displayed before lifecycle evidence folds when the child is verified", () => {
   const flow = new DelegationFlow();
   let entries = statusPoll(delegateResult(delegateCall([])), "early-poll");
   const first = flow.project(entries, options([agent("child")]));
@@ -179,14 +193,14 @@ test("a status already displayed before lifecycle evidence stays visible when th
   assert.ok(poll);
   entries = taskStarted(entries);
   const second = flow.project(entries, options([agent("child")]));
-  assert.equal(second.find(entry => entry.callId === "early-poll"), poll);
-  assert.deepEqual(statusSources(delegationRows(second)[0]), []);
+  assert.equal(second.find(entry => entry.callId === "early-poll"), undefined);
+  assert.deepEqual(statusSources(delegationRows(second)[0]), [poll]);
 });
 
-test("streamed list, unknown and matching status requests retain their already visible standalone records", () => {
+test("only successful matching streamed polls converge on the existing result, as on reload", () => {
   for (const target of ["", "unknown", "child"]) {
     const flow = new DelegationFlow();
-    let entries = taskStarted(delegateResult(delegateCall([])));
+    let entries = taskCompleted(taskStarted(delegateResult(delegateCall([]))));
     entries = appendEvent(entries, {
       event: "tool_call_progress", run_id: runId, generation_id: "streamed-status", index: 0,
       id: "streamed-poll", name: "agent_status", status: "streaming", arguments_text: "{",
@@ -197,13 +211,16 @@ test("streamed list, unknown and matching status requests retain their already v
       event: "tool_call", run_id: runId, generation_id: "streamed-status", index: 0,
       id: "streamed-poll", name: "agent_status", arguments: target ? { session_id: target } : {},
     });
+    assert.equal(flow.project(entries, options([agent("child")])).find(row => row.callId === "streamed-poll")?.id, original.id);
     entries = appendEvent(entries, {
       event: "tool_result", run_id: runId, id: "streamed-poll", name: "agent_status",
       result: target ? { session_id: target, status: "running" } : { sessions: [{ session_id: "child" }] },
     });
     const projected = flow.project(entries, options([agent("child")]));
-    assert.equal(projected.find(entry => entry.callId === "streamed-poll")?.id, original.id);
-    for (const row of delegationRows(projected)) assert.deepEqual(statusSources(row), []);
+    assert.deepEqual(projected, new DelegationFlow().project(entries, options([agent("child")])));
+    assert.equal(projected.find(entry => entry.callId === "streamed-poll")?.id, target === "child" ? undefined : original.id);
+    assert.deepEqual(delegationRows(projected).map(row => row.delegation?.kind), ["start", "result"]);
+    for (const row of delegationRows(projected)) assert.deepEqual(statusSources(row).map(source => source.id), target === "child" ? [original.id] : []);
   }
 });
 

@@ -60,6 +60,6 @@ export function WorkspaceSidebar({ client, composer, open, close, select }: {
       channels={client.channels.show} channelsDisabled={!available.channels} demo={!!sessions.config?.demo}
     />
     {renaming && <SessionTitleDialog key={renaming.id} session={renaming} error={client.error}
-      close={() => setRenaming(undefined)} save={title => client.renameSession(renaming.id, title)} />}
+      close={() => { client.dismissError(); setRenaming(undefined); }} save={title => client.renameSession(renaming.id, title)} />}
   </>;
 }

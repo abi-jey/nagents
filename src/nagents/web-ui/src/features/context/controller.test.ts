@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createElement } from "react";
+import { act, createElement, useState } from "react";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
+import { JSDOM } from "jsdom";
 import { ContextIndicator } from "./ContextIndicator.js";
 import { validContextStats } from "../../api/context.js";
 import type { ContextStats } from "../../types.js";
@@ -181,4 +183,43 @@ test("turn, tool, streaming, and compaction events refresh context without heart
   for (const event of ["run_started", "user_message", "text_chunk", "text_done", "tool_call", "tool_result", "compaction_done", "task_completed", "run_finished"]) assert.equal(changesContext(event), true, event);
   assert.equal(changesContext("heartbeat"), false);
   assert.equal(changesContext("approval"), false);
+});
+
+test("context popover closes via Escape, outside pointerdown, and explicit Close button", async () => {
+  const dom = new JSDOM("<div id='root'></div><button id='outside'>Outside</button>");
+  const previous = Object.getOwnPropertyDescriptors(globalThis);
+  Object.assign(globalThis, { window: dom.window, document: dom.window.document, IS_REACT_ACT_ENVIRONMENT: true });
+  const container = dom.window.document.getElementById("root")!;
+  const outside = dom.window.document.getElementById("outside")!;
+  const root = createRoot(container);
+  function Harness() {
+    const [open, setOpen] = useState(true);
+    return createElement(ContextIndicator, { stats, error: "", open, setOpen });
+  }
+  try {
+    await act(async () => root.render(createElement(Harness)));
+    assert.ok(container.querySelector("#context-panel"), "panel starts open");
+    assert.ok(container.querySelector(".context-panel-close"), "close button renders");
+    await act(async () => {
+      dom.window.document.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    });
+    assert.equal(container.querySelector("#context-panel"), null, "Escape closes popover");
+    assert.equal(dom.window.document.activeElement, container.querySelector(".context-toggle"), "Escape returns focus to toggle");
+    await act(async () => { container.querySelector<HTMLButtonElement>(".context-toggle")!.click(); });
+    assert.ok(container.querySelector("#context-panel"), "reopened via toggle");
+    await act(async () => {
+      outside.dispatchEvent(new dom.window.Event("pointerdown", { bubbles: true }));
+    });
+    assert.equal(container.querySelector("#context-panel"), null, "outside pointerdown closes popover");
+    await act(async () => { container.querySelector<HTMLButtonElement>(".context-toggle")!.click(); });
+    await act(async () => { container.querySelector<HTMLButtonElement>(".context-panel-close")!.click(); });
+    assert.equal(container.querySelector("#context-panel"), null, "Close button closes popover");
+  } finally {
+    await act(async () => root.unmount());
+    dom.window.close();
+    for (const key of ["window", "document", "IS_REACT_ACT_ENVIRONMENT"]) {
+      if (previous[key]) Object.defineProperty(globalThis, key, previous[key]);
+      else Reflect.deleteProperty(globalThis, key);
+    }
+  }
 });

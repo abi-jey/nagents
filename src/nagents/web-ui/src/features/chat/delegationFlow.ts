@@ -99,7 +99,7 @@ export class DelegationFlow {
     const lifecycleEntries = entries.filter(entry => entry.kind === "task");
     // These saved messages locate an already verified host completion; they
     // never establish its status, result, identity or activation.
-    const contextSlots = entries.flatMap(entry => (agentUpdates(entry.text)?.sessions || [])
+    const contextSlots = entries.filter(entry => entry.kind === "context").flatMap(entry => (agentUpdates(entry.text)?.sessions || [])
       .map((update, index, updates) => ({ entry, update, key: `${entry.id}:${index}`, offset: .25 + index / (updates.length + 1) * .25 })));
     const anchoredContexts = new Set<string>();
     // Partial JSON must not change a canonical request's presentation branch.
@@ -200,13 +200,13 @@ export class DelegationFlow {
     const folded = new Set<string>();
     for (const entry of entries) {
       if (entry.kind !== "tool" || entry.title !== "agent_status" || entry.remoteReview || entry.error ||
-        ["Error", "Failed", "Cancelled", "Approval denied", "Approval required", "Waiting for approval", "Interrupted", "Not run", "No result recorded"].includes(entry.state || "") ||
-        this.visibleEvidence.has(entry.id) ||
+        entry.unattributed || entry.inputsTruncated || entry.approval === "Denied" || !entry.result ||
+        !["Completed", "Recorded result"].includes(entry.state || "") ||
         (!!entry.taskId && entry.taskId !== parentId)) continue;
       const args = argumentsOf(entry);
-      if ("remote_operation" in args) continue;
-      // Partial arguments cannot prove a single direct-child target. Once a
-      // standalone record has been shown, retain its inspection controls.
+      if ("remote_operation" in args || "sessions" in args || "session_ids" in args) continue;
+      // A partial argument stream may already have had its own row. Reconsider
+      // it once both the request and response identify the same direct child.
       if (typeof args.session_id !== "string" || !args.session_id) continue;
       const owner = items.findLast(item => item.target === args.session_id && positions.get(item.call.id)! < positions.get(entry.id)!);
       if (!owner?.binding || !owner.direct || !owner.lifecycle) continue;
@@ -214,23 +214,25 @@ export class DelegationFlow {
       if (owner.lifecycle.parentTaskId !== undefined && owner.lifecycle.parentTaskId !== parentId ||
         lifecycleEntries.some(lifecycle => lifecycle.taskId === owner.target &&
           (lifecycle.activation || 0) > activation && positions.get(lifecycle.id)! < positions.get(entry.id)!)) continue;
-      if (entry.result !== undefined) {
-        try {
-          const result: unknown = JSON.parse(entry.result);
-          if (!result || typeof result !== "object" || Array.isArray(result) ||
-            !("session_id" in result) || result.session_id !== owner.target || "sessions" in result) continue;
-          // On reload, an explicit status inspection may have delivered the
-          // verified result before the later background notification. Preserve
-          // that earlier parent-generation boundary, without trusting a poll
-          // to establish the child's state or activation.
-          const finished = owner.finished;
-          if (finished && !finished.observed && !finished.generation && "status" in result &&
-            result.status === (finished.phase === "done" ? "completed" : finished.phase) &&
-            positions.get(entry.id)! < (positions.get(finished.anchor) ?? entries.length)) {
-            finished.anchor = entry.id; finished.offset = .25;
-          }
-        } catch { continue; }
-      }
+      try {
+        const result: unknown = JSON.parse(entry.result);
+        if (!result || typeof result !== "object" || Array.isArray(result) ||
+          !("session_id" in result) || result.session_id !== owner.target || "sessions" in result ||
+          !("status" in result) || typeof result.status !== "string" ||
+          !["running", "completed", "failed", "cancelled"].includes(result.status) ||
+          "parent_session_id" in result && result.parent_session_id !== parentId ||
+          "activation" in result && result.activation !== activation) continue;
+        // On reload, an explicit status inspection may have delivered the
+        // verified result before the later background notification. Preserve
+        // that earlier parent-generation boundary, without trusting a poll
+        // to establish the child's state or activation.
+        const finished = owner.finished;
+        if (finished && !finished.observed && !finished.generation &&
+          result.status === (finished.phase === "done" ? "completed" : finished.phase) &&
+          positions.get(entry.id)! < (positions.get(finished.anchor) ?? entries.length)) {
+          finished.anchor = entry.id; finished.offset = .25;
+        }
+      } catch { continue; }
       // Poll output is inspectable evidence, never lifecycle authority. In
       // particular it cannot complete, resume, or rename a child activation.
       owner.sources.push(entry); folded.add(entry.id);
@@ -295,7 +297,7 @@ export class DelegationFlow {
     }
     const originals: PositionedEntry[] = entries.flatMap((entry, index) => {
       if (calls.includes(entry) || entry.kind === "retained_tasks" || entry.taskId || folded.has(entry.id)) return [];
-      if (entry.kind === "context" || entry.kind === "notification" || entry.kind === "tool" && entry.title === "agent_status")
+      if (entry.kind === "context" || entry.kind === "notification")
         this.visibleEvidence.add(entry.id);
       return [{ entry, position: index }];
     });

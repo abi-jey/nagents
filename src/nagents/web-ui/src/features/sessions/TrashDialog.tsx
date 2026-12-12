@@ -68,7 +68,7 @@ export function TrashDialog({ state, controller, permanent, openSession, blocked
         <div><input id="trash-retention" type="number" inputMode="numeric" min={1} max={365} step={1} required
           disabled={!state.snapshot || disabled} value={state.draftDays} onChange={(event) => controller.editDays(event.target.value)} /> <span>days</span>
           <button disabled={!state.snapshot || disabled || state.draftDays === String(state.snapshot.retention_days)}>Save</button>
-          <button type="button" disabled={pending} onClick={controller.cancelEdit}>Cancel changes</button></div>
+          <button type="button" disabled={pending || !state.snapshot || state.draftDays === String(state.snapshot.retention_days)} onClick={controller.cancelEdit}>Cancel changes</button></div>
         <p>1–365 days. Default: 30. Changes apply to future deletions; dates already shown below stay the same.</p>
       </form>
       <div className="trash-list-heading"><h3>Deleted sessions</h3>

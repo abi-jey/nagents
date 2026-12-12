@@ -36,7 +36,7 @@ export function WorkspaceDialogs({ client, select }: {
     {client.deletion.target && <DeleteSessionDialog state={client.deletion} controller={client.deletionController} currentSessionId={sessions.sessionId} />}
     {client.channels.open && <ChannelsDialog channels={client.channels} sessions={sessions.sessions} selected={sessions.sessionId} />}
     <ApprovalReview sessionId={sessions.sessionId} pending={chat.approval.pending}
-      busy={chat.approval.deciding} error={chat.approval.error} decide={(decision) => void chat.approval.decide(decision)}
+      busy={chat.approval.deciding || chat.stopping} error={chat.approval.error || client.error} decide={(decision) => void chat.approval.decide(decision)}
       cancel={() => void client.cancel()} />
   </>;
 }

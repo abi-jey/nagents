@@ -118,7 +118,7 @@ export function SettingsDialog({
         else if (!connectionBusy) settings.close();
       }}
       onKeyDown={(event) => {
-        if (loginOpen) return;
+        if (embedded || loginOpen) return;
         if (event.key !== "Tab") return;
         const controls = [
           ...event.currentTarget.querySelectorAll<HTMLElement>(

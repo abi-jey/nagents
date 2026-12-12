@@ -141,7 +141,7 @@ export function useChatRun(token: string, sessionId: string, receive: (frame: Ev
   }
   async function cancel(id: string) {
     if (!id || cancelling.current) return;
-    cancelling.current = true; setStopping(true); setStatus("Cancelling the run…");
+    cancelling.current = true; setStopping(true);
     try { await request("cancel", token, { run_id: id }); }
     finally { cancelling.current = false; setStopping(false); }
   }

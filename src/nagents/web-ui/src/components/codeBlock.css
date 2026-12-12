@@ -1,24 +1,57 @@
 .code-block {
-  margin: 8px 0 12px;
+  margin: 12px 0 16px;
   min-width: 0;
   max-width: 100%;
+  border: 1px solid var(--border-group, #4c4741);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--surface-output, #171614);
+}
+.code-block-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 12px;
+  background: color-mix(in srgb, var(--surface-navigation, #201f1d) 82%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--border-group, #4c4741) 70%, transparent);
 }
 .code-block h3 {
   color: var(--text-secondary, #b8b2a7);
-  margin: 0 0 4px;
+  margin: 0;
   font-size: 13px;
   font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.code-block-copy {
+  min-height: 32px;
+  padding: 2px 8px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-secondary, #b8b2a7);
+  font-size: 12px;
+  line-height: 1.2;
+}
+.code-block-copy:hover {
+  color: var(--text-reading, #e9e4d9);
+  background: var(--surface-hover, #ffffff12);
+  border-color: color-mix(in srgb, var(--border-group, #4c4741) 75%, transparent);
+}
+.code-block-copy:focus-visible {
+  outline: 2px solid var(--focus, #9fc6e8);
+  outline-offset: -3px;
 }
 .code-block pre {
   box-sizing: border-box;
   margin: 0;
-  padding: 8px 10px;
+  padding: 12px;
   max-width: 100%;
   max-height: 400px;
-  font: 14px/1.5 ui-monospace, "SFMono-Regular", Consolas, monospace;
+  font: 13.5px/1.55 ui-monospace, "SFMono-Regular", Consolas, monospace;
   color: var(--text-code, #e9e4d9);
-  background: var(--surface-output, #171614);
-  border: 1px solid var(--border-group, #4c4741);
+  background: transparent;
+  border: 0;
   white-space: pre;
   overflow-wrap: normal;
   overflow: auto;
@@ -28,9 +61,10 @@
 }
 .code-block pre:focus-visible {
   outline: 2px solid var(--focus, #9fc6e8);
-  outline-offset: 2px;
+  outline-offset: -3px;
 }
 .code-block pre > code { font: inherit; }
+@media (pointer: coarse) { .code-block-copy { min-height: 44px; } }
 .code-block :is(.hljs-comment, .hljs-quote) { color: var(--text-secondary, #b8b2a7); }
 .code-block :is(.hljs-keyword, .hljs-selector-tag, .hljs-doctag, .hljs-meta) { color: var(--accent-violet, #c4b1e6); }
 .code-block :is(.hljs-string, .hljs-regexp, .hljs-addition) { color: var(--accent-teal, #94c7bc); }

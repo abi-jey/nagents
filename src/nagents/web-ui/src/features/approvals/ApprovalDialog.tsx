@@ -33,7 +33,8 @@ export function ApprovalDialog({
     heading.current?.focus();
     return () => {
       element?.close();
-      if (previous instanceof HTMLElement) previous.focus();
+      if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
+      else document.getElementById("composer")?.focus();
     };
   }, []);
 
@@ -89,9 +90,13 @@ export function ApprovalDialog({
           )}
         </dl>
         <p className="approval-context">{approval.description}</p>
-        <CodeBlock label="Exact inputs" text={preview(approval.arguments)} />
+        <CodeBlock label="Exact inputs" text={preview(approval.arguments)} language="json" />
         {approval.preview && (
-          <CodeBlock label="Proposed change" text={approval.preview} />
+          <CodeBlock
+            label="Proposed change"
+            text={approval.preview}
+            language={/^---\s/m.test(approval.preview) || /^@@\s/m.test(approval.preview) ? "diff" : undefined}
+          />
         )}
         <p className="muted">
           {remoteOperation ? `This operation runs on ${remoteAgent}'s server. Review the exact inputs; signing in does not approve tools. Escape denies this call.` : "Review the inputs and proposed change, not just the description. Local tools are not sandboxed. Escape denies this call."}
@@ -112,13 +117,13 @@ export function ApprovalDialog({
         <button className="deny" disabled={busy} onClick={() => decide("deny")}>
           Deny
         </button>
-        <button disabled={busy} onClick={() => decide("allow")}>
+        <button className="allow-once" disabled={busy} onClick={() => decide("allow")}>
           Allow once
         </button>
         {allowTool && <button className="primary" disabled={busy} aria-describedby="approval-scope" onClick={() => decide("allow_tool")}>
           Always allow this tool
         </button>}
-        <button className="cancel" onClick={cancel}>
+        <button className="cancel" disabled={busy} onClick={cancel}>
           Stop run
         </button>
       </div>

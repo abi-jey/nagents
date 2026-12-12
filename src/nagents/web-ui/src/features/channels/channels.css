@@ -3,7 +3,12 @@
   color: var(--accent-teal);
   border-color: color-mix(in srgb, var(--accent-teal) 55%, var(--border-group));
 }
-.channels-dialog .settings-heading h2 { color: var(--accent-teal); }
+.channels-dialog .settings-heading h2 { color: var(--text-reading); }
+.channels-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.channels-close { flex-shrink: 0; display: grid; place-items: center; width: 32px; min-height: 32px; padding: 0; border-color: transparent; background: transparent; color: var(--text-secondary); }
+.channels-close:hover { color: var(--text-reading); background: var(--surface-hover); }
+.channels-dialog input[type="checkbox"] { accent-color: var(--accent-teal); }
+.channels-dialog .settings-body { padding-bottom: 24px; }
 .channel-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
 .channel-grid .settings-field { margin: 0; }
 .channel-path { display: block; overflow-wrap: anywhere; font-size: 13px; margin: 6px 0 10px; }

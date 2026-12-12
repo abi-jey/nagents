@@ -1,8 +1,17 @@
 import type { UploadState } from "./uploads.js";
 
-export function UploadPreviews({ state, remove, disabled }: { state: UploadState; remove: (id: string) => void; disabled: boolean }) {
+export function UploadPreviews({ state, remove, dismissError, disabled }: {
+  state: UploadState;
+  remove: (id: string) => void;
+  dismissError?: () => void;
+  disabled: boolean;
+}) {
+  if (!state.error && !state.items.length) return null;
   return <div className="upload-drafts" aria-label="Draft attachments">
-    {state.error && <p role="status">{state.error}</p>}
+    {state.error && <div className="upload-error" role="alert">
+      <span>{state.error}</span>
+      {dismissError && <button type="button" onClick={dismissError} aria-label="Dismiss attachment notice">Dismiss</button>}
+    </div>}
     {state.items.map((item) => <section key={item.id} className="upload-draft">
       {item.url && <img src={item.url} alt={`Draft: ${item.name}`} />}
       <span>{item.name} · {item.type}</span>

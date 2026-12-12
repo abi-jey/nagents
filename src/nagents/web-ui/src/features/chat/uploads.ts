@@ -38,7 +38,7 @@ export class UploadDraft {
       .then((response) => response.json()).then((body: unknown) => {
         if (controller.signal.aborted || this.capabilityRequest !== controller) return;
         if (!body || typeof body !== "object" || !("file_media_types" in body) || !Array.isArray(body.file_media_types)) throw new Error("Invalid upload capabilities.");
-        this.publish({ types: body.file_media_types.filter((type): type is string => typeof type === "string" && TYPES.has(type)) });
+        this.publish({ types: body.file_media_types.filter((type): type is string => typeof type === "string" && TYPES.has(type)), error: "" });
       }).catch(() => { if (!controller.signal.aborted) this.publish({ types: [], error: "Attachment capabilities unavailable. Text submission is still available." }); });
   }
   async add(files: File[]) {
@@ -82,7 +82,10 @@ export class UploadDraft {
     if (item.url) URL.revokeObjectURL(item.url);
     this.discard(this.root, this.token, id);
     this.uncertain.delete(id);
-    this.publish({ items: this.state.items.filter((entry) => entry.id !== id) });
+    this.publish({ items: this.state.items.filter((entry) => entry.id !== id), error: "" });
+  }
+  dismissError() {
+    if (this.state.error) this.publish({ error: "" });
   }
   clear() {
     this.generation++;

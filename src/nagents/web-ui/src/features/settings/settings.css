@@ -37,10 +37,18 @@
   color: var(--accent-violet);
 }
 .settings-heading h2:focus,
-.settings-confirmation h3:focus,
-.settings-feedback:focus {
+.settings-heading h2:focus-visible,
+.settings-confirmation h3:focus:not(:focus-visible),
+.settings-feedback:focus:not(:focus-visible) {
+  outline: none;
+}
+.settings-confirmation h3:focus-visible,
+.settings-feedback:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 4px;
+}
+.settings-checkbox input[type="checkbox"] {
+  accent-color: var(--accent-teal);
 }
 .settings-dialog p {
   margin: 6px 0 0;

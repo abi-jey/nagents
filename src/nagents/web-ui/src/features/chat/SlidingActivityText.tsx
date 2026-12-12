@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 
-export function SlidingActivityText({ text, activity, tool = false }: { text: string; activity: string; tool?: boolean }) {
+export function SlidingActivityText({ text, activity, tool = false, live = true }: { text: string; activity: string; tool?: boolean; live?: boolean }) {
   const viewport=useRef<HTMLSpanElement>(null),content=useRef<HTMLSpanElement>(null),entrance=useRef<HTMLSpanElement>(null);
   const textNode=useRef<Text|undefined>(undefined);
   const runtime=useRef({current:0,target:0,frame:0,previous:0,measured:false});
@@ -29,7 +29,7 @@ export function SlidingActivityText({ text, activity, tool = false }: { text: st
     };
     const update=()=>{
       const extra=Math.max(0,line.scrollWidth-box.clientWidth);setOverflow(extra>1);
-      state.target=tool?0:-extra;
+      state.target=tool||!live?0:-extra;
       if(reduced?.matches||!state.measured){if(state.frame)cancel(state.frame);state.frame=0;state.previous=0;state.current=state.target;line.style.transform=`translateX(${state.current}px)`;line.style.removeProperty("will-change");state.measured=true;}
       else if(!state.frame&&state.current!==state.target){line.style.willChange="transform";state.frame=request(tick);}
     };
@@ -37,7 +37,7 @@ export function SlidingActivityText({ text, activity, tool = false }: { text: st
     const observer=typeof Observer==="function"?new Observer(update):undefined;
     observer?.observe(box);observer?.observe(line);measure.current=update;reduced?.addEventListener("change",update);update();
     return()=>{observer?.disconnect();reduced?.removeEventListener("change",update);if(state.frame)cancel(state.frame);state.frame=0;state.previous=0;line.style.removeProperty("will-change");measure.current=()=>{};};
-  },[tool]);
+  },[tool,live]);
   useLayoutEffect(()=>{
     const changed=previousActivity.current!==undefined&&previousActivity.current!==activity;previousActivity.current=activity;
     if(!changed){measure.current();return;}
@@ -52,5 +52,5 @@ export function SlidingActivityText({ text, activity, tool = false }: { text: st
     preference?.addEventListener("change",reduce);measure.current();
     return()=>{animation?.cancel();preference?.removeEventListener("change",reduce);};
   },[activity]);
-  return <span ref={viewport} className="delegation-tail" data-overflow={overflow} data-tool={tool} title={text}><span ref={entrance} className="delegation-tail-entrance"><span ref={content} className="delegation-tail-content" /></span></span>;
+  return <span ref={viewport} className="delegation-tail" data-overflow={overflow} data-tool={tool} data-live={live} title={text}><span ref={entrance} className="delegation-tail-entrance"><span ref={content} className="delegation-tail-content" /></span></span>;
 }

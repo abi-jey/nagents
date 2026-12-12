@@ -3,6 +3,7 @@ import { request } from "../../api/client.js";
 import { ModelSelector } from "./ModelSelector.js";
 import type { ProviderRegistry } from "./ProvidersPanel.js";
 import type { ModelBinding } from "./types.js";
+import { settingsChanged } from "./navigator/state.js";
 
 /** A model always travels with the saved connection used to discover it. */
 export function ModelBindingPicker({ token, value, change, disabled = false, named = false, idPrefix = "" }: {
@@ -11,6 +12,11 @@ export function ModelBindingPicker({ token, value, change, disabled = false, nam
   const [registry, setRegistry] = useState<ProviderRegistry>();
   const [error, setError] = useState("");
   const [revision, refresh] = useState(0);
+  useEffect(() => {
+    const reload = () => refresh(value => value + 1);
+    window.addEventListener(settingsChanged, reload);
+    return () => window.removeEventListener(settingsChanged, reload);
+  }, []);
   useEffect(() => {
     const controller = new AbortController();
     void request("provider-scopes/workspace/providers", token, undefined, controller.signal)

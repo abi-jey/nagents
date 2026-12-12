@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readEngineEvent } from "./engine-transport.js";
 import { eventsUrl, type Event } from "./transport.js";
-import { NativeTranscript } from "./transcript.js";
+import { NativeTranscript, teamAgents } from "./transcript.js";
 
 type Fields<T> = T extends Event ? Omit<T, "schema_version" | "sequence" | "run_id" | "session_id" | "timestamp_ms"> : never;
 
@@ -84,4 +84,28 @@ test("Event cursors exclude foreign sessions, unsupported protocol versions and 
   assert.equal(url.searchParams.get("after"), "7");
   assert.deepEqual([...url.searchParams.keys()], ["session_id", "after"]);
   assert.equal(url.pathname, "/api/v1/events");
+});
+
+test("Native transcript records sequence activity and teamAgents falls back blank task titles to session_id", () => {
+  const feed = new NativeTranscript("session");
+  feed.apply(event(10, { event: "run_started", prompt: "Inspect" }));
+  feed.apply(event(11, { event: "text_delta", text: "Checking" }));
+  feed.apply(event(12, { event: "text_completed", text: "Checking done" }));
+  assert.deepEqual(feed.snapshot().map((entry) => entry.activity), [10, 12]);
+  const agents = teamAgents("session", undefined, [
+    {
+      run_id: "child-run",
+      parent_run_id: "root-run",
+      root_run_id: "root-run",
+      call_id: "call-1",
+      session_id: "child-1",
+      parent_session_id: "session",
+      root_session_id: "session",
+      title: "",
+      status: "running",
+      read_only: false,
+      depth: 1,
+    },
+  ], true);
+  assert.equal(agents[1]?.name, "child-1");
 });

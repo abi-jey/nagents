@@ -19,7 +19,7 @@ export function WorkspaceTopbar({ title, agent, status, signOut, navOpen, toggle
         {agent}
       </div>
       {status}
-      {toggleTeam && <button type="button" className="team-toggle" aria-label="Team conversations" aria-expanded={teamOpen} onClick={toggleTeam}><TeamIcon size={18} /><span>Team</span></button>}
+      {toggleTeam && <button type="button" className="team-toggle" aria-label="Team conversations" aria-expanded={teamOpen} aria-controls={teamOpen ? "team-navigation" : "team-navigation-collapsed"} onClick={toggleTeam}><TeamIcon size={18} /><span>Team</span></button>}
       {signOut && <SignOut />}
     </header>
   );
@@ -32,7 +32,7 @@ export function WorkspaceHeader({ client, ...navigation }: Navigation & { client
   const model = agent.identity ? `${agent.identity.agent}: ${agent.identity.model}` : "Loading agent…";
   return <WorkspaceTopbar {...navigation} title={title} status={<ContextIndicator {...context} />} signOut={sessions.config?.oidc_login}
     agent={<button type="button" className="conversation-agent-trigger" onClick={agent.show}
-      disabled={!client.available.settings} aria-label="Choose agent for this conversation" aria-haspopup="dialog"
+      disabled={!client.available.settings} aria-label="Choose agent for this conversation" aria-haspopup="dialog" aria-expanded={agent.open}
       title={agent.selection?.pending ? `${model}. ${agent.selection.agent} will answer after this run.` : model}>
       <TeamIcon size={13} /><span>{model}</span>
       {agent.selection?.pending && <span className="conversation-agent-pending">Next: {agent.selection.agent}</span>}

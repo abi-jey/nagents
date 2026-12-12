@@ -38,6 +38,7 @@ export function AgentNavigator({ request: opening, token, audio, close, changed,
   const [section, setSection] = useState<NavigatorSection>("Overview");
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [addingRemote, setAddingRemote] = useState(false);
+  const [navigationOpen, setNavigationOpen] = useState(false);
   const [visited, setVisited] = useState<NavigatorTarget[]>([]);
   const [profiles, setProfiles] = useState<AgentProfile[]>([]);
   const [drafts, setDrafts] = useState<Record<string, Partial<Record<NavigatorSection, boolean>>>>({});
@@ -51,7 +52,12 @@ export function AgentNavigator({ request: opening, token, audio, close, changed,
     if (nextSection) setSection(nextSection);
     setVisited(current => current.some(item => targetKey(item) === targetKey(next)) ? current : [...current, next]);
   }, []);
-  useEffect(() => { if (opening) select(opening, opening.section); }, [opening?.serial, select]);
+  useEffect(() => {
+    if (opening) {
+      setNavigationOpen(false);
+      select(opening, opening.section);
+    }
+  }, [opening?.serial, select]);
   useLayoutEffect(() => {
     const element = dialog.current;
     if (!opened || !element) return;
@@ -61,7 +67,9 @@ export function AgentNavigator({ request: opening, token, audio, close, changed,
     element.showModal(); title.current?.focus();
     return () => {
       element.close(); document.documentElement.style.overflow = overflow;
-      if (previous instanceof HTMLElement && previous.isConnected) previous.focus({ preventScroll: true });
+      const trigger = previous instanceof HTMLElement && previous.isConnected && previous.getClientRects().length
+        ? previous : document.querySelector<HTMLElement>(".nav-toggle");
+      trigger?.focus({ preventScroll: true });
     };
   }, [opened]);
   const report = useCallback((key: string, item: NavigatorSection, dirty: boolean) => setDrafts(current => current[key]?.[item] === dirty ? current : { ...current, [key]: { ...current[key], [item]: dirty } }), []);
@@ -94,15 +102,41 @@ export function AgentNavigator({ request: opening, token, audio, close, changed,
     const itemKey = targetKey(item), dirty = Object.values(drafts[itemKey] || {}).some(Boolean);
     return <button type="button" className={`an-node${!appearanceOpen && !addingRemote && key === itemKey ? " selected" : ""}`} aria-current={!appearanceOpen && !addingRemote && key === itemKey ? "page" : undefined} onClick={() => select(item)}><Icon name={icon} size={16} /><span>{label}{detail && <small>{detail}</small>}</span>{dirty && <span className="an-dirty-dot" aria-label="Unsaved changes" />}</button>;
   }
-  return createPortal(<dialog ref={dialog} className="agent-navigator-dialog" id="agent-navigator-dialog" aria-labelledby={`${id}-title`} aria-describedby={`${id}-description`} onCancel={event => { event.preventDefault(); close(); }}>
+  function trapTab(event: KeyboardEvent<HTMLDialogElement>) {
+    if (event.key !== "Tab") return;
+    if (document.querySelector("dialog[open]:not(#agent-navigator-dialog)")) return;
+    const controls = [
+      ...event.currentTarget.querySelectorAll<HTMLElement>(
+        'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], summary, [tabindex="0"]',
+      ),
+    ].filter(control => control.tabIndex >= 0 && control.getClientRects().length > 0 && control.checkVisibility?.() !== false);
+    const first = controls[0], last = controls.at(-1);
+    if (!first) return;
+    if (event.shiftKey && (document.activeElement === first || document.activeElement === title.current)) {
+      event.preventDefault(); last?.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault(); first.focus();
+    }
+  }
+  return createPortal(<dialog ref={dialog} className="agent-navigator-dialog" id="agent-navigator-dialog" aria-labelledby={`${id}-title`} aria-describedby={`${id}-description`} onKeyDown={trapTab} onCancel={event => { event.preventDefault(); close(); }}>
     <div className="agent-navigator">
-      <nav className="an-navigation" aria-label="Settings hierarchy"><div className="an-navigation-heading"><Icon name="settings" size={16} /><h2>Settings</h2></div>
+      <button type="button" className="an-nav-toggle" aria-controls={`${id}-navigation`} aria-expanded={navigationOpen}
+        onClick={() => setNavigationOpen(open => !open)}>
+        <Icon name="settings" size={16} />Settings
+        {!!unsaved && <span>{unsaved} unsaved</span>}
+        <Icon name="chevron" size={16} />
+      </button>
+      <nav className="an-navigation" id={`${id}-navigation`} aria-label="Settings hierarchy" onClick={event => {
+        if (!navigationOpen || !(event.target as Element).closest(".an-node")) return;
+        setNavigationOpen(false);
+        title.current?.focus({ preventScroll: true });
+      }}><div className="an-navigation-heading"><Icon name="settings" size={16} /><h2>Settings</h2></div>
         {node({ scope: "global", agent: "" }, "Global defaults", "channels")}
         <div className="an-workspace-tree">{node({ scope: "workspace", agent: "" }, workspaceName, "folder", "Workspace")}
           <div className="an-agent-tree">{agents.map(profile => <div key={profile.id}>{node({ scope: "agent", agent: profile.id }, profile.name || profile.id, "team")}</div>)}</div>
           <button type="button" className="an-node" onClick={() => { setAddingRemote(true); setAppearanceOpen(false); }}><Icon name="plus" size={16} /><span>Connect remote agent</span></button>
         </div>
-        <p className="an-navigation-note">Defaults flow down.<br />Customize what needs to differ.</p>
+        <p className="an-navigation-note">Agents use workspace defaults unless you override them here.</p>
         <div className="an-appearance-link"><button type="button" className={`an-node${appearanceOpen ? " selected" : ""}`} aria-current={appearanceOpen ? "page" : undefined} onClick={() => setAppearanceOpen(true)}><Icon name="settings" size={16} /><span>Appearance<small>This browser</small></span></button></div>
         {unsaved > 0 && <p className="an-drafts-note" role="status">{unsaved} unsaved {unsaved === 1 ? "section" : "sections"}. Drafts stay here while you navigate or close settings.</p>}
       </nav>
@@ -166,7 +200,7 @@ function TargetPane({ target, active, section, id, labelledBy, token, audio, cat
     <div className={`an-scroll${section === "Model" && target.scope !== "agent" ? " an-wide-model" : ""}`} ref={scroll}>
       <div className="an-form">
         {target.scope === "global" && preferences?.managed_defaults && <p className="an-footnote" role="note">{preferences.managed_defaults.auto_update ? "Automatic updates are enabled for the global assistant. Bundled updates replace this file at startup with a warning. Saving changes disables automatic updates for the global assistant." : "Automatic updates are disabled for the global assistant. Saved customizations are preserved when bundled defaults change."}</p>}
-        <div hidden={section !== "Overview"}><div className="an-section-heading"><div><h3>{target.scope === "agent" ? "Agent overview" : "Defaults overview"}</h3><p>Saved effective settings. Section badges identify unsaved drafts.</p></div></div>
+        <div hidden={section !== "Overview"}><div className="an-section-heading"><div><h3>{target.scope === "agent" ? "Agent overview" : "Defaults overview"}</h3><p>A dot marks a section with unsaved changes.</p></div></div>
           <div className="an-overview-list">{overview.map(item => <button type="button" key={item.section} onClick={() => openSection(item.section)}><Icon name={icons[item.section]} size={17} /><span><strong>{item.section}</strong><span>{item.value}</span><small>{sourceLabel(item.source)}</small></span><Icon name="chevron" size={13} /></button>)}</div>
           {preferences?.source_path && <details className="an-source"><summary>Agent Markdown file</summary><code>{preferences.source_path}</code></details>}
         </div>
