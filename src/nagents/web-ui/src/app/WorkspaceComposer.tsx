@@ -59,7 +59,7 @@ export function WorkspaceComposer({ client, composer, submit, select, configureS
     {chat.activityError && <p className="activity-warning" role="status">{chat.activityError}</p>}
     <DraftRecoveryNotice drafts={client.orphanedDrafts} disabled={!client.available.create} recover={(id) => {
       void client.recoverDraft(id).then((recovered) => { if (recovered) requestAnimationFrame(() => composer.current?.focus()); });
-    }} />
+    }} discard={client.discardDraft} />
     {child && <div className="composer-recipient"><span>To <strong>{recipient}</strong>{team.profile && team.startParentId && <> under <strong>{(team.startParent?.title || team.startParent?.session_id) || "Unavailable parent"}</strong></>}</span><button type="button" onClick={() => team.select("")}>Back to Assistant</button></div>}
     {child && team.error && <p className="activity-warning" role="alert">{team.error}<button type="button" onClick={team.dismissError}>Dismiss</button></p>}
     {child && !team.canMessage && <p className="activity-warning">{team.startUnavailable || team.task?.unavailable_reason || team.profile?.unavailable_reason || team.task?.message_unavailable_reason || "This agent is not available for messages."}</p>}
@@ -77,7 +77,7 @@ export function WorkspaceComposer({ client, composer, submit, select, configureS
       submitting={child ? team.submitting : chat.submitting} stopping={chat.stopping}
       attachmentTypes={child ? [] : client.uploadState.types} hasAttachments={!child && !!client.uploadState.items.length}
       addAttachments={child ? undefined : (files) => void client.uploads.add(files)}
-      attachments={!child && <UploadPreviews state={client.uploadState} disabled={client.operating} remove={(id) => client.uploads.remove(id)} />}
+      attachments={!child && <UploadPreviews state={client.uploadState} disabled={client.operating} remove={(id) => client.uploads.remove(id)} dismissError={() => client.uploads.dismissError()} />}
       canSubmit={child ? !!config && team.canMessage && !team.submitting : client.available.submit} running={!child && busy && !!chat.runId} submit={submit} cancel={() => void client.cancel()}
       skills={client.skills.items} skillsLoading={client.skills.loading} skillsError={client.skills.error}
       refreshSkills={() => void client.skills.refresh()}

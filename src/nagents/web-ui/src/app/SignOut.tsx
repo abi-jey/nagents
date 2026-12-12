@@ -15,5 +15,5 @@ export function SignOut() {
       setError(true);
     }
   }
-  return <button className="sign-out" type="button" disabled={pending} onClick={() => void signOut()}>{error ? "Retry sign out" : "Sign out"}</button>;
+  return <button className="sign-out" type="button" aria-live="polite" disabled={pending} onClick={() => void signOut()}>{error ? "Retry sign out" : "Sign out"}</button>;
 }

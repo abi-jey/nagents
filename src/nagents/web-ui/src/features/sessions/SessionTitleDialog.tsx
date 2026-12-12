@@ -31,7 +31,7 @@ export function SessionTitleDialog({ session, save, close, error: serverError }:
       <header><h2 id="session-title-heading"><Icon name="edit" />Rename chat</h2>
         <button type="button" aria-label="Close chat dialog" disabled={pending} onClick={close}><Icon name="close" /></button>
       </header>
-      <label>Chat title<input autoFocus value={title} maxLength={160}
+      <label>Chat title<input autoFocus value={title} maxLength={80}
         required disabled={pending} onChange={event => setTitle(event.target.value)} placeholder="Chat title" /></label>
       {(serverError || error) && <p role="alert" className="error-text">{serverError || error}</p>}
       <footer><button type="button" disabled={pending} onClick={close}>Cancel</button>

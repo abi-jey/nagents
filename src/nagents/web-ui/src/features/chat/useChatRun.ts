@@ -9,6 +9,7 @@ import { useApproval } from "../approvals/useApproval";
 import { applySnapshot, LiveSessions, pendingApprovals, type LiveTranscript } from "./liveTranscript";
 import { changesContext } from "../context/controller";
 import { useSessionDraft } from "./useSessionDraft.js";
+import { pendingWakeups } from "./wakeupFlow.js";
 import { mergeTaskActivity, validTaskActivity, type TaskActivity } from "../team/model.js";
 
 export function useChatRun(token: string, sessionId: string, receive: (frame: EventFrame) => void, acceptCredentials: (bootstrap: Bootstrap) => void, unavailable: () => void) {
@@ -141,7 +142,7 @@ export function useChatRun(token: string, sessionId: string, receive: (frame: Ev
   }
   async function cancel(id: string) {
     if (!id || cancelling.current) return;
-    cancelling.current = true; setStopping(true); setStatus("Cancelling the run…");
+    cancelling.current = true; setStopping(true);
     try { await request("cancel", token, { run_id: id }); }
     finally { cancelling.current = false; setStopping(false); }
   }
@@ -150,7 +151,7 @@ export function useChatRun(token: string, sessionId: string, receive: (frame: Ev
     submitting, stopping,
     contextRevision,
     taskRevision, taskActivity: taskActivity.session === sessionId ? taskActivity.events : [],
-    backgroundRunId: "", activityError, pendingWakeups: view.entries.filter((entry) => entry.kind === "wakeup" && entry.state === "Scheduled").length,
+    backgroundRunId: "", activityError, pendingWakeups: pendingWakeups(view.entries),
     transcriptVersion: 0, status: stopping ? "Cancelling the run…" : status,
     setStatus, approval, loadHistory, forgetSession, submit, cancel,
     pause: () => { stopSubscription.current?.(); setSuspended(true); setConnected(false); },

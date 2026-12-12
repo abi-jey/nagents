@@ -106,6 +106,7 @@ export type Snapshot = {
   session_id: string;
   agent_selection?: SessionAgentSelection;
   activity_cursor?: number;
+  wakeup_outcomes?: WireEvent[];
   retained_tasks: RetainedTask[];
   retained_activations?: RetainedTask[];
   retained_activations_omitted?: number;
@@ -128,6 +129,7 @@ export type Snapshot = {
     ingress_id?: string | number;
     // Missing on legacy replies; only explicit true authorizes channel source metadata.
     source_verified?: boolean;
+    wakeup?: { wakeup_id: string; run_id: string; due_at: string; fired_at: string };
     // Only the host's admitted voice input may mark a saved row as voice.
     voice_verified?: boolean;
     voice_session_id?: string;

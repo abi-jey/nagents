@@ -119,12 +119,17 @@ async fn boundary(
         ))
     } else if method == Method::POST
         && (!exactly(headers, "origin", &origin)
+            || headers.get_all("content-type").iter().count() != 1
             || !headers.get("content-type").is_some_and(|value| {
-                [
-                    b"application/json".as_slice(),
-                    b"application/json; charset=utf-8",
-                ]
-                .contains(&value.as_bytes())
+                value.to_str().is_ok_and(|raw| {
+                    let normalized = raw.trim().to_ascii_lowercase();
+                    matches!(
+                        normalized.as_str(),
+                        "application/json"
+                            | "application/json; charset=utf-8"
+                            | "application/json;charset=utf-8"
+                    )
+                })
             }))
     {
         Err((

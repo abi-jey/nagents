@@ -44,6 +44,7 @@ from ..channels.uploads import Uploads
 from ..http.diagnostics import exception_diagnostic
 from ..live.inspection import model_requests
 from ..sessions.agents import SessionAgents
+from ..sessions.history import WakeupInput
 from ..sessions.history import WebHistory
 from ..sessions.trash import SessionTrash
 from ..settings.provider_setup import provider_error
@@ -466,6 +467,7 @@ class WebState:
         return {
             "session_id": session_id,
             "activity_cursor": self.wakeups.cursor,
+            "wakeup_outcomes": self.wakeups.outcomes(session_id),
             "retained_tasks": task_index["tasks"],
             "retained_activations": task_index["activations"],
             "retained_activations_omitted": task_index["activations_omitted"],
@@ -705,6 +707,11 @@ class WebState:
 
     def publish(self, run: Run, record: dict[str, object]) -> None:
         record = {**record, "schema_version": 1, "run_id": run.id, "root_session_id": run.session_id}
+        if run.wakeup_id and (
+            (record.get("event") == "task_notification" and record.get("cause") == "wakeup")
+            or (record.get("event") == "error" and not record.get("recoverable") and not record.get("session_id"))
+        ):
+            record["wakeup_id"] = run.wakeup_id
         if run.background:
             self.wakeups.publish(record)  # Observer forwards scheduled work to the same WS bus.
         else:
@@ -1143,8 +1150,16 @@ class WebState:
                 async with self.executions.harness(run) as harness:
                     self.running_harness = harness
                     await harness.resume(wakeup.root_session_id)
-                    self.wakeups.lifecycle(wakeup, "fired", run_id=run.id)
-                    await self.produce(run, wakeup.reason, agent_session_id=wakeup.session_id)
+                    fired_at = self.wakeups.lifecycle(wakeup, "fired", run_id=run.id)
+                    # Child wake-ups have their own history. Never tag the root's
+                    # subsequent completion notification as the original input.
+                    origin = (
+                        None
+                        if wakeup.session_id
+                        else WakeupInput(run.session_id, wakeup.id, run.id, wakeup.due_at, fired_at)
+                    )
+                    with self.history.waking(origin):
+                        await self.produce(run, wakeup.reason, agent_session_id=wakeup.session_id)
         except Exception:
             run.outcome = "failed"
             self.publish(run, {"event": "error", "message": "Wakeup failed. Completed actions were not rolled back."})

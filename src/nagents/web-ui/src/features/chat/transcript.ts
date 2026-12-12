@@ -7,6 +7,7 @@ import { uploadedAttachments } from "./uploads.js";
 import { channelMessage, sameUserMessage } from "./channelMessageData.js";
 import { responseMetadata, sameResponse, type ResponseMetadata } from "./responseMetadata.js";
 import { artifactImages, artifactParts, artifactState } from "./artifactImageData.js";
+import { scheduleReceipt, type WakeupRow } from "./wakeupFlow.js";
 
 export type LiveCaption = {
   sessionId: string;
@@ -114,7 +115,12 @@ export type Entry = {
   sourceName?: string;
   cause?: string;
   wakeupId?: string;
+  scheduledRunId?: string;
   dueAt?: string;
+  firedAt?: string;
+  firedAfterId?: string;
+  wakeupOutcome?: WireEvent;
+  wakeupRow?: WakeupRow;
   level?: string;
   compacting?: boolean;
   activity?: number;
@@ -794,6 +800,7 @@ export function appendEvent(entries: Entry[], event: WireEvent): Entry[] {
         ...scope,
         taskId: recipient,
         notificationId,
+        wakeupId: text(event, "wakeup_id") || undefined,
         sourceTaskId: source,
         sourceActivation: typeof event.source_activation === "number" && Number.isSafeInteger(event.source_activation) && event.source_activation >= 0 ? event.source_activation : undefined,
         sourceName: text(event, "source_title") || (source ? source : "Main"),
@@ -812,11 +819,11 @@ export function appendEvent(entries: Entry[], event: WireEvent): Entry[] {
     const wakeupId = text(event, "wakeup_id");
     const index = entries.findLastIndex(
       (entry) =>
-        entry.kind === "wakeup" && !!wakeupId && entry.wakeupId === wakeupId,
+        entry.kind === "wakeup" && !!wakeupId && entry.wakeupId === wakeupId && entry.taskId === taskId,
     );
     const previous = index >= 0 ? entries[index] : undefined;
     const status = text(event, "status");
-    if (previous && previous.state !== "Scheduled" && status === "scheduled")
+    if (previous && previous.state !== "Scheduled" && (status === "scheduled" || status === "fired"))
       return entries;
     const states: Record<string, string> = {
       scheduled: "Scheduled",
@@ -834,6 +841,11 @@ export function appendEvent(entries: Entry[], event: WireEvent): Entry[] {
         title: "Wake-up",
         text: text(event, "reason") || previous?.text || "",
         dueAt: text(event, "due_at") || previous?.dueAt,
+        ...(status === "scheduled" ? { scheduledRunId: runId } : {}),
+        ...(status === "fired" ? {
+          firedAt: text(event, "occurred_at"),
+          firedAfterId: previous ? entries.at(-1)?.id : undefined,
+        } : {}),
         state: states[status] || "Unknown wake-up state",
       },
       index,
@@ -877,6 +889,8 @@ export function appendEvent(entries: Entry[], event: WireEvent): Entry[] {
       {
         kind: event.event === "error" ? "error" : "status",
         ...scope,
+        ...(event.event === "error" && !event.recoverable && text(event, "wakeup_id")
+          ? { wakeupId: text(event, "wakeup_id") } : {}),
         text:
           messages[event.event] ||
           text(event, event.event === "error" ? "message" : "text"),
@@ -1041,7 +1055,7 @@ export function appendActivity(
     });
   for (const event of reply.events) next = appendEvent(next, event);
   for (const wakeup of reply.pending_wakeups) {
-    if (!next.some((entry) => entry.wakeupId === wakeup.wakeup_id))
+    if (!next.some((entry) => entry.kind === "wakeup" && entry.wakeupId === wakeup.wakeup_id))
       next = appendEvent(next, {
         event: "wakeup",
         ...wakeup,
@@ -1057,8 +1071,9 @@ export function fromHistory({
   retained_tasks = [],
   retained_activations = [],
   retained_activations_omitted = 0,
+  wakeup_outcomes = [],
   root_session_id = session_id,
-}: Pick<Snapshot, "history" | "session_id" | "retained_tasks" | "retained_activations" | "retained_activations_omitted"> & { root_session_id?: string }): Entry[] {
+}: Pick<Snapshot, "history" | "session_id" | "retained_tasks" | "retained_activations" | "retained_activations_omitted" | "wakeup_outcomes"> & { root_session_id?: string }): Entry[] {
   let entries: Entry[] = [];
   let historyTurn = -1;
   function deliver(delivery: LocalDelivery) {
@@ -1103,7 +1118,9 @@ export function fromHistory({
       continue;
     }
     if (message.content || message.uploads?.length || artifactParts(message.parts).length) {
-      const context = message.role === "user" && (agentUpdates(message.content) || savedWakeup(message.content));
+      const wake = message.wakeup;
+      const context = message.role === "user" && !message.source_verified && !message.voice_verified &&
+        (agentUpdates(message.content) || savedWakeup(message.content));
       if (context)
         entries.push({
           id: `entry-${entries.length}`,
@@ -1112,6 +1129,12 @@ export function fromHistory({
           text: message.content,
           state: "Saved context",
           recorded: true,
+          // Only the host's out-of-band annotation can associate saved context
+          // with a firing. The envelope is just untrusted display content.
+          ...(wake && message.history_id && savedWakeup(message.content) &&
+            typeof wake.wakeup_id === "string" && wake.wakeup_id && typeof wake.run_id === "string" && wake.run_id &&
+            typeof wake.due_at === "string" && typeof wake.fired_at === "string" && wake.fired_at
+            ? { wakeupId: wake.wakeup_id, runId: wake.run_id, dueAt: wake.due_at, firedAt: wake.fired_at } : {}),
           ...artifactState(artifactParts(message.parts)),
           historyId: message.history_id, historyIndex, historyTurn,
         });
@@ -1155,6 +1178,15 @@ export function fromHistory({
       });
       for (const delivery of message.deliveries || [])
         if (delivery.anchor_message_id === message.history_id && delivery.call_position === position) deliver(delivery);
+    }
+  }
+  if (wakeup_outcomes.length) {
+    const outcomes = new Map(wakeup_outcomes.filter(record => record.event === "wakeup" &&
+      record.root_session_id === session_id && !record.session_id && ["failed", "cancelled"].includes(text(record, "status")))
+      .map(record => [text(record, "wakeup_id"), record]));
+    for (const entry of entries) {
+      const id = entry.wakeupId || scheduleReceipt(entry, session_id)?.wakeup_id;
+      if (id && outcomes.has(id)) entry.wakeupOutcome = outcomes.get(id);
     }
   }
   entries = entries.map((entry) =>

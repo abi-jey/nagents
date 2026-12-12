@@ -471,6 +471,24 @@ for (const strict of [false, true]) test(`coalescing a focused activity header t
   } finally { await ui.close(); }
 });
 
+test("a visible collapsed group represents new activity; only offscreen work needs a jump button", async () => {
+  const ui = browser();
+  const command = tool("visible-command", { activity: 1 });
+  try {
+    await ui.render([command]);
+    const feed = ui.container.querySelector<HTMLElement>(".conversation")!;
+    const group = feed.querySelector<HTMLDetailsElement>(".chat-activity-group")!;
+    feed.getBoundingClientRect = () => new ui.dom.window.DOMRect(0, 0, 360, 400);
+    group.getBoundingClientRect = () => new ui.dom.window.DOMRect(0, 48, 320, 36);
+    await ui.render([{ ...command, activity: 2 }]);
+    assert.equal(group.open, false);
+    assert.equal(feed.querySelector(".activity-announcement button"), null);
+    group.getBoundingClientRect = () => new ui.dom.window.DOMRect(0, 500, 320, 36);
+    await ui.render([{ ...command, activity: 3 }]);
+    assert.ok(feed.querySelector(".activity-announcement button"));
+  } finally { await ui.close(); }
+});
+
 test("new activity and task links reveal flat group members and retain their disclosure choice", async () => {
   const ui = browser();
   const command = tool("reveal-command", { activity: 1 });

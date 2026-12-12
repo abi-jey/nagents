@@ -37,6 +37,7 @@ export function TeamPane({ team, agents, arrivals, open, close, configure, limit
 
 export function AgentConfiguration({ agent, token, sessionId, changed, close, configureDefinition }: { agent: TeamAgent; token: string; sessionId: string; changed: () => void; close: () => void; configureDefinition?: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const pending = agent.task?.next_settings;
   const [provider, setProvider] = useState(pending?.provider || agent.provider);
   const [model, setModel] = useState(pending?.model || agent.model);
@@ -47,7 +48,7 @@ export function AgentConfiguration({ agent, token, sessionId, changed, close, co
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
-  useEffect(() => { const previous = document.activeElement; dialog.current?.showModal(); return () => { dialog.current?.close(); if (previous instanceof HTMLElement && previous.isConnected) previous.focus(); }; }, []);
+  useEffect(() => { const previous = document.activeElement; dialog.current?.showModal(); heading.current?.focus(); return () => { dialog.current?.close(); if (previous instanceof HTMLElement && previous.isConnected) previous.focus(); }; }, []);
   async function save() {
     if (saving) return;
     const tokens = Number(budget), count = Number(messages);
@@ -64,13 +65,13 @@ export function AgentConfiguration({ agent, token, sessionId, changed, close, co
     finally { setSaving(false); }
   }
   if (agent.providerKind === "a2a") return <dialog className="agent-configuration-dialog" ref={dialog} aria-labelledby="agent-config-title" onCancel={event => { event.preventDefault(); close(); }}>
-    <header><h2 id="agent-config-title">{agent.name}</h2><button type="button" aria-label="Close agent settings" onClick={close}><Icon name="close" /></button></header>
+    <header><h2 id="agent-config-title" ref={heading} tabIndex={-1}>{agent.name}</h2><button type="button" aria-label="Close agent settings" onClick={close}><Icon name="close" /></button></header>
     <p>This conversation runs on the remote A2A server. Its model, instructions, tools and context are managed there.</p>
     <dl><dt>Definition</dt><dd>{agent.profile}</dd><dt>Connection</dt><dd>Remote A2A · accepted for this conversation</dd><dt>Status</dt><dd>{agent.phase === "waiting" ? agent.reason : agent.phase}</dd></dl>
     {configureDefinition && <button type="button" onClick={configureDefinition}>Open {agent.profile} connection</button>}
   </dialog>;
-  return <dialog className="agent-configuration-dialog" ref={dialog} aria-labelledby="agent-config-title" onCancel={event => { event.preventDefault(); close(); }}>
-    <header><h2 id="agent-config-title">{agent.name}</h2><button type="button" aria-label="Close agent settings" onClick={close}><Icon name="close" /></button></header>
+  return <dialog className="agent-configuration-dialog" ref={dialog} aria-labelledby="agent-config-title" onCancel={event => { event.preventDefault(); if (!saving) close(); }}>
+    <header><h2 id="agent-config-title" ref={heading} tabIndex={-1}>{agent.name}</h2><button type="button" aria-label="Close agent settings" disabled={saving} onClick={close}><Icon name="close" /></button></header>
     <p>Accepted configuration for this conversation.</p><dl><dt>Definition</dt><dd>{agent.profile || "Unavailable"}</dd><dt>Provider</dt><dd>{agent.provider || (agent.providerKind ? `${agent.providerKind} · default connection` : "Unavailable")}</dd><dt>Model</dt><dd>{agent.model || "Unavailable"}</dd>
       <dt>Reasoning effort</dt><dd>{effortLabel(agent.reasoningEffort)}</dd>
       <dt>Compaction</dt><dd>{compactLabel(agent) || "Unavailable"}{compactionWarning(agent) && <p className="team-context-warning">{compactionWarning(agent)}</p>}</dd>
@@ -78,6 +79,7 @@ export function AgentConfiguration({ agent, token, sessionId, changed, close, co
       <dt>Status</dt><dd>{agent.phase === "waiting" ? agent.reason : agent.phase}</dd>
     </dl>{configureDefinition && <button type="button" disabled={saving} onClick={configureDefinition}>Edit {agent.profile} definition</button>}<form className="agent-next-settings" onSubmit={event => { event.preventDefault(); void save(); }}>
       <h3>Next activation</h3><p>Saved changes apply when this agent next starts from idle. Messages queued during its current work use the settings above.</p>
+      <fieldset disabled={saving} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
       <ModelBindingPicker token={token} value={{ provider, id: model }} disabled={saving}
         change={binding => { setProvider(binding.provider); setModel(binding.id); }} />
       <ReasoningEffort token={token} provider={provider} model={model} value={effort} update={setEffort}
@@ -85,6 +87,7 @@ export function AgentConfiguration({ agent, token, sessionId, changed, close, co
       <label>Compaction<select value={trigger} onChange={event => setTrigger(event.target.value)}><option value="">Keep accepted policy</option><option value="auto">Automatic</option><option value="tokens">Token budget</option><option value="messages">Message threshold</option><option value="off">Off</option></select></label>
       {trigger === "tokens" && <label>Context budget<input type="number" min={1024} max={10000000} value={budget} onChange={event => setBudget(event.target.value)} /><small>Compaction starts at 70% of this budget.</small></label>}
       {trigger === "messages" && <label>Messages before compaction<input type="number" min={1} max={10000} value={messages} onChange={event => setMessages(event.target.value)} /></label>}
+      </fieldset>
       {error && <p className="agent-settings-error" role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
       <button type="submit" disabled={saving || !model.trim()}>{saving ? "Saving…" : "Save for next activation"}</button>
     </form>

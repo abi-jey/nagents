@@ -4,6 +4,7 @@ import type { QueuedMessage } from "../../api/messages.js";
 import { appendEvent, fromHistory, sameLiveCaption, sameTranscriptUser, type Entry } from "./transcript.js";
 import { latestResponseMetadata } from "./responseMetadata.js";
 import { artifactState } from "./artifactImageData.js";
+import { scheduleReceipt } from "./wakeupFlow.js";
 
 export type LiveTranscript = {
   entries: Entry[];
@@ -68,7 +69,7 @@ function turnOwners(entries: Entry[]): Map<Entry, Entry> {
     if (entry.kind === "live_caption") continue;
     if (!entry.taskId && (entry.kind === "user" || entry.kind === "context")) {
       if (entry.historyIndex !== undefined) savedInput = entry;
-      if (entry.runId && entry.kind === "user") inputs.set(entry.runId, entry);
+      if (entry.runId && (entry.kind === "user" || entry.wakeupId)) inputs.set(entry.runId, entry);
     } else {
       // A wakeup/unlinked run must not inherit the last unrelated saved user.
       const owner = entry.runId ? inputs.get(entry.runId) : savedInput;
@@ -98,6 +99,15 @@ export function reconcileHistory(previous: Entry[], snapshot: Snapshot & { root_
   const matches = roots.map((entry) => {
     const owner = savedOwners.get(entry);
     let index = previous.findIndex((item, index) => !matched.has(index) && sameSavedEntry(entry, item));
+    // The scheduler can acknowledge the tool before the transcript anchor
+    // arrives. Its receipt also identifies the call on a reconnect with no
+    // user-turn baseline. Never match on the reason or on the call ID alone.
+    const receipt = index < 0 && entry.callId && scheduleReceipt(entry, snapshot.session_id);
+    if (receipt) {
+      index = previous.findIndex((item, i) => !matched.has(i) && item.callId === entry.callId &&
+        item.runId === receipt.run_id && !conflictingRows(entry, item) &&
+        scheduleReceipt(item, snapshot.session_id)?.wakeup_id === receipt.wakeup_id);
+    }
     if (index < 0 && entry.kind !== "user" && owner) {
       index = previous.findIndex((item, i) => !matched.has(i) && i > (turnPositions.get(owner) ?? -1) &&
         compatible(entry, item) && !conflictingRows(entry, item) && sameTurn(owner, oldOwners.get(item)) &&
@@ -132,6 +142,7 @@ export function reconcileHistory(previous: Entry[], snapshot: Snapshot & { root_
     const owner = oldOwners.get(entry);
     const observed = preserveObserved && !entry.recorded && (!rowIds(entry).length || rowIds(entry).some(id =>
       !knownHistory?.some(row => row.history_id === id))) && (!owner || roots.some(saved => sameTurn(owner, saved)));
+    if (entry.kind === "context" && entry.wakeupId) return; // The saved input can be compacted away.
     if (!entry.delivery && (observed || freshCaption || entry.runId || entry.queued || (!entry.recorded && entry.taskId))) { next.push(entry); used.add(entry.id); }
   }
   for (const [position, entry] of roots.entries()) {
@@ -149,6 +160,7 @@ export function reconcileHistory(previous: Entry[], snapshot: Snapshot & { root_
           origin: entry.origin, originId: entry.originId, provenance: entry.provenance, channelContext: entry.channelContext,
            channel: entry.channel, parts: entry.parts, uploads: entry.uploads }
       : { ...entry, ...old, historyId: entry.historyId, resultHistoryId: entry.resultHistoryId,
+          wakeupOutcome: entry.wakeupOutcome ?? old.wakeupOutcome,
           responseId: entry.responseId || old.responseId,
           responseSessionId: entry.responseSessionId || old.responseSessionId,
           ...artifactState(entry.artifacts, old.artifacts),
@@ -197,10 +209,18 @@ export function applySnapshot(current: LiveTranscript, snapshot: Snapshot, annou
     for (const record of run.events) if (record.event === "input_admitted" &&
         (!record.run_id || record.run_id === run.id) && (!record.root_session_id || record.root_session_id === snapshot.session_id))
       entries = appendEvent(entries, { ...record, run_id: record.run_id || run.id });
+    // A timer updated in place belongs to the earlier scheduling turn. It
+    // must not move this run's replay back ahead of intervening messages.
+    const earlierTimer = (entry: Entry) => entry.kind === "wakeup" &&
+      entry.scheduledRunId !== undefined && entry.scheduledRunId !== run.id;
     let replay: Entry[] = [];
-    for (const record of run.events) replay = appendEvent(replay, {
-      ...record, run_id: record.run_id || run.id, ...(record.event === "user_message" ? { saved: true } : {}),
-    });
+    for (const record of run.events) {
+      const event = { ...record, run_id: record.run_id || run.id, ...(record.event === "user_message" ? { saved: true } : {}) };
+      if (record.event === "wakeup" && record.wakeup_id && entries.some(entry => earlierTimer(entry) &&
+          entry.wakeupId === record.wakeup_id && entry.taskId === (record.session_id || ""))) {
+        entries = appendEvent(entries, event);
+      } else replay = appendEvent(replay, event);
+    }
     for (const record of pendingApprovals(run)) replay = appendEvent(replay, record);
     // Replace the active run's replayable records, rather than append chunks again.
     // Map equivalent scopes back to stable local IDs for expanded disclosures.
@@ -215,6 +235,7 @@ export function applySnapshot(current: LiveTranscript, snapshot: Snapshot, annou
         item.kind === entry.kind && !!item.unattributed === !!entry.unattributed && (entry.generationId && item.generationId
           ? entry.generationId === item.generationId && entry.toolIndex === item.toolIndex : item.callId === entry.callId) && !conflictingRows(entry, item) &&
         (!(entry.responseId || item.responseId) || entry.responseId === item.responseId) &&
+        entry.wakeupId === item.wakeupId &&
         (!entry.responseMetadata || !item.responseMetadata || entry.responseMetadata.response_session_id === item.responseMetadata.response_session_id) &&
         (!entry.streaming || !!item.streaming || !!entry.responseId) &&
         (entry.kind !== "user" || sameTranscriptUser(entry, item)) &&
@@ -240,9 +261,9 @@ export function applySnapshot(current: LiveTranscript, snapshot: Snapshot, annou
     });
     replay = replay.map(entry => entry.completionAfterId
       ? { ...entry, completionAfterId: replayIds.get(entry.completionAfterId) || entry.completionAfterId } : entry);
-    const first = entries.findIndex((entry) => entry.runId === run.id || claimed.has(entry.id));
+    const first = entries.findIndex(entry => !earlierTimer(entry) && (entry.runId === run.id || claimed.has(entry.id)));
     const before = first < 0 ? entries : entries.slice(0, first);
-    const keep = (entry: Entry) => !claimed.has(entry.id) && (entry.runId !== run.id ||
+    const keep = (entry: Entry) => !claimed.has(entry.id) && (entry.runId !== run.id || earlierTimer(entry) ||
       entry.kind === "user" && entry.state === "Preparing" && !entry.historyId && !entry.ingressId);
     entries = [...before.filter(keep), ...replay, ...(first < 0 ? [] : entries.slice(first).filter(keep))];
   }

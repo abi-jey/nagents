@@ -35,7 +35,11 @@ export function useSessionAgent(token: string, sessionId: string) {
     else if (frame.record.event === "agent_selection_changed") owner.current?.accept(frame.record.agent_selection);
     else if (["run_started", "run_finished", "agent_changed", "agent_profiles_changed"].includes(frame.record.event)) refresh();
   }
+  const close = useCallback(() => {
+    setOpen(false);
+    setState(value => value.error ? { ...value, error: "" } : value);
+  }, []);
   const current = state.key === key ? state : { loading: !!token && !!sessionId, saving: false, error: "", selection: undefined };
-  return { ...current, open, show, close: () => setOpen(false), refresh, choose, receive,
+  return { ...current, open, show, close, refresh, choose, receive,
     identity: current.selection?.active || current.selection?.effective };
 }

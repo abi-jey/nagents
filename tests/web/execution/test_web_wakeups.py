@@ -23,6 +23,7 @@ from nagents.harness.config import HarnessConfig
 from nagents.harness.providers.registry import ProviderRegistry
 from nagents.harness.providers.registry import ScopedProviderRegistryStore
 from nagents.harness.runtime import core as runtime
+from nagents.types import Message
 from nagents.web.execution import wakeups
 from nagents.web.execution.wakeups import Chain
 from nagents.web.execution.wakeups import Wakeup
@@ -45,7 +46,6 @@ if TYPE_CHECKING:
 
     from nagents.events import Event
     from nagents.harness import Harness
-    from nagents.types import Message
     from nagents.web.execution.service import Run
     from tests.support.providers import Script
 
@@ -246,6 +246,23 @@ def test_root_ack_finishes_stream_then_wakes_once_without_subscriber(
             assert not activity["pending_wakeups"] and not activity["active_run_id"]
             snapshot = (await client.get("/api/sessions", headers=headers)).json()
             assert snapshot["activity_cursor"] == activity["cursor"]
+            fired = next(event for event in background if event["event"] == "wakeup" and event["status"] == "fired")
+            notification = next(event for event in background if event["event"] == "task_notification")
+            assert notification["wakeup_id"] == ack["wakeup_id"]
+            saved = [row for row in snapshot["history"] if "wakeup" in row]
+            assert len(saved) == 1 and saved[0]["role"] == "user"
+            assert saved[0]["wakeup"] == {
+                "wakeup_id": ack["wakeup_id"],
+                "run_id": fired["run_id"],
+                "due_at": ack["due_at"],
+                "fired_at": fired["occurred_at"],
+            }
+            assert str(ack["wakeup_id"]) not in saved[0]["content"]
+            # A later unscoped write with identical bytes cannot inherit provenance.
+            await state.history.add_message(session_id, Message(role="user", content=saved[0]["content"]))
+            reloaded = await state.history.snapshot(session_id)
+            assert [row for row in reloaded if "wakeup" in row] == saved
+            assert "wakeup" not in reloaded[-1]
             assert (
                 await client.get(f"/api/activity/{session_id}/{snapshot['activity_cursor']}", headers=headers)
             ).json()["events"] == []
@@ -790,7 +807,12 @@ def test_background_failures_are_safe_one_shot_and_restore_session(
             assert "SECRET" not in response.text
             events = response.json()["events"]
             assert events[-1]["event"] == "run_finished" and events[-1]["status"] == "failed"
-            assert any(event["event"] == "wakeup" and event["status"] == "failed" for event in events)
+            failed = next(event for event in events if event["event"] == "wakeup" and event["status"] == "failed")
+            diagnostic = next(event for event in events if event["event"] == "error")
+            assert diagnostic["wakeup_id"] == failed["wakeup_id"]
+            assert diagnostic["run_id"] == failed["run_id"]
+            assert (await state.snapshot(first))["wakeup_outcomes"] == [failed]
+            assert (await state.snapshot(second))["wakeup_outcomes"] == []
 
     asyncio.run(check())
 

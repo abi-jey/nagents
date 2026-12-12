@@ -10,7 +10,8 @@
 }
 .session-menu button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; border-color: transparent; text-align: left; }
 .danger-action { color: var(--state-error); }
-.trash-dialog { width: min(680px, calc(100vw - 24px)); }
+.trash-dialog { width: min(680px, calc(100vw - 24px)); border-top: 1px solid var(--border-control); }
+.trash-dialog .approval-heading h2 { color: var(--text-reading); }
 .trash-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .trash-heading h2 { margin-top: 0; }
 .trash-heading p { margin-bottom: 0; }

@@ -47,9 +47,19 @@ export function AgentRow({ agent, selected, inspect, settings, connection, arriv
   const motion = useArrivalStyle(arrivalAt);
   const hasDefinition = !!agent.id && !!agent.profile;
   return <article className={`team-agent-row${remote ? " is-remote" : ""}${selected ? " is-selected" : ""}${arrivalAt ? " is-arriving" : ""}`} style={motion} data-agent-id={agent.id || "main"}>
-    <button type="button" className="team-agent-open" onClick={inspect} aria-current={selected ? "page" : undefined} aria-description={[marker?.description, agent.providerKind === "a2a" && remoteAuthLabel(agent.authentication)].filter(Boolean).join(". ") || undefined}
+    <button type="button" className="team-agent-open" onClick={inspect} title={agent.name} aria-current={selected ? "page" : undefined} aria-description={[marker?.description, agent.providerKind === "a2a" && remoteAuthLabel(agent.authentication)].filter(Boolean).join(". ") || undefined}
       aria-label={`Open ${agent.name} conversation.${agent.id ? ` Session ${agent.id}.` : ""} ${phaseLabel(agent)}${agent.profile ? `. Definition ${definition}` : ""}${provider ? `. ${provider} ${agent.model}` : ""}`}>
-      <span className="team-agent-heading"><span className="team-agent-identity"><strong className={grouped ? "team-agent-run-name" : hasDefinition ? "team-agent-definition" : undefined} title={hasDefinition ? `Agent definition: ${definition}` : undefined}>{grouped ? agent.name : hasDefinition ? definition : agent.name}</strong>{!grouped && hasDefinition && <span className="team-agent-instance" title={`Conversation: ${agent.name}`}>{agent.name}</span>}{agent.id && agent.name !== agent.id && <code className="team-agent-session-id" title={agent.id}>{agent.id}</code>}</span><AgentState agent={agent} /></span>
+      <span className="team-agent-heading">
+        <span className="team-agent-identity">
+          <strong className={grouped ? "team-agent-run-name" : hasDefinition ? "team-agent-definition" : undefined}
+            title={hasDefinition ? `Agent definition: ${definition}` : undefined}>
+            {grouped || !hasDefinition ? agent.name : definition}
+          </strong>
+          {!grouped && hasDefinition && <span className="team-agent-instance" title={`Conversation: ${agent.name}`}>{agent.name}</span>}
+          {agent.id && agent.name !== agent.id && <code className="team-agent-session-id" title={agent.id}>{agent.id}</code>}
+        </span>
+        <AgentState agent={agent} />
+      </span>
       {!remote && <><span className="team-agent-model">{provider && <ProviderLogo provider={agent.providerKind} />}<span>{[provider, agent.model].filter(Boolean).join(" · ") || "Configuration unavailable"}</span></span>
       <span className="team-agent-context" title={context ? `${contextUsageLabel(context)}: ${contextUsage(context).toLocaleString()} tokens; ${contextWindowSource(context)}${marker ? `; ${marker.description}` : ""}` : undefined}>
         {context ? contextSummary(context) : "Context unavailable"}
@@ -240,11 +250,16 @@ export function TeamTree({ agents, profiles, selected, inspect, configure, arriv
       {error && <p className="team-load-error" role="status">{error}<button type="button" onClick={refresh}>Retry</button></p>}
       <ol className="team-tree team-grouped-tree" aria-label="Agent conversations">{agents[0] && branch(agents[0], 0)}</ol>
     </div>
-    {!!profiles.length && <section className="team-profiles" aria-label="Agent definitions">
+    {!!profiles.length && (() => {
+      const permissions = profiles.map(profile => permission(definitionParent, profile.id));
+      const sharedReason = definitionParent?.providerKind === "a2a" && permissions.length > 0 && permissions.every(item => !item.allowed && item.reason === permissions[0].reason)
+        ? permissions[0].reason : "";
+      return <section className="team-profiles" aria-label="Agent definitions">
       <h3 className="team-profiles-label">Agent definitions</h3>
-      <div className="team-profile-list">{profiles.map(profile => {
+      {sharedReason && <p className="team-profiles-scope-note">{sharedReason}</p>}
+      <div className="team-profile-list">{profiles.map((profile, index) => {
         const target = profileTarget(profile.id, selectedScope.parentId);
-        const allowed = permission(definitionParent, profile.id);
+        const allowed = permissions[index];
         return <div key={profile.id} className="team-profile-row" data-profile-id={profile.id}>
           <button type="button" className={`team-profile${selected === target ? " is-selected" : ""}`}
             aria-label={`Open ${profileLabel(profile)} definition${definitionParent?.id ? ` under ${definitionParent.name}` : ""}`}
@@ -254,13 +269,14 @@ export function TeamTree({ agents, profiles, selected, inspect, configure, arriv
             onClick={() => inspect(target)}>
             <span><strong>{profileLabel(profile)}</strong><span>{definitionUsage(profile, agents)}</span></span>
             <small>{profileDescription(profile) || [profile.provider, profile.model].filter(Boolean).join(" · ")}</small>
-            {!allowed.allowed && <small className="team-profile-unavailable">{allowed.reason}</small>}
+            {!allowed.allowed && !sharedReason && <small className="team-profile-unavailable">{allowed.reason}</small>}
           </button>
           {profile.provider === "a2a" && configure && <RemoteConnectionChip authentication={profile.authentication} name={profileLabel(profile)} activate={() => configure(profileTarget(profile.id))} />}
           {configure && <button type="button" className="team-profile-settings" aria-label={`Settings for ${profileLabel(profile)} definition`} onClick={() => configure(profileTarget(profile.id))}><Icon name="settings" size={14} /></button>}
         </div>;
       })}</div>
-    </section>}
+    </section>;
+    })()}
   </div>;
 }
 

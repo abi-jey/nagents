@@ -78,7 +78,7 @@ export function SessionSidebar({
     if (!open || !mobile || !panel.current) return;
     const element = panel.current;
     const previous = document.activeElement;
-    const background = [...document.querySelectorAll<HTMLElement>(".topbar, .conversation, .composer-area")];
+    const background = [...document.querySelectorAll<HTMLElement>(".topbar, .conversation, .composer-area, .focused-task-conversation, .skip-link")];
     const wasInert = background.map((item) => item.inert);
     background.forEach((item) => { item.inert = true; });
     element.querySelector<HTMLButtonElement>(".sidebar-close")?.focus();
@@ -108,7 +108,12 @@ export function SessionSidebar({
       if (trigger?.getClientRects().length && !trigger.disabled) trigger.focus();
       else if (previous instanceof HTMLElement && previous.isConnected && previous.getClientRects().length) previous.focus();
     };
-  }, [open, mobile, close, selected]);
+  }, [open, mobile, close]);
+  function launchUtility(action?: () => void) {
+    if (!action) return;
+    if (mobile && open) close();
+    action();
+  }
   return (
     <>
     {open && <button className="sidebar-scrim" aria-hidden="true" tabIndex={-1} onClick={close} />}
@@ -142,22 +147,22 @@ export function SessionSidebar({
       <div className="sidebar-footer">
         {notice}
         <nav className="sidebar-utilities" aria-label="Workspace controls">
-           {trash && <button className="sidebar-utility trash-trigger" title="Trash" aria-label="Trash" disabled={trashDisabled} onClick={trash} aria-haspopup="dialog">
+           {trash && <button className="sidebar-utility trash-trigger" title="Trash" aria-label="Trash" disabled={trashDisabled} onClick={() => launchUtility(trash)} aria-haspopup="dialog">
              <Icon name="trash" /><span>Trash</span><Icon name="chevron" size={13} />
            </button>}
-          <button className="sidebar-utility settings-trigger" title="Settings" aria-label="Settings" disabled={settingsDisabled} onClick={settings} aria-haspopup="dialog">
+          <button className="sidebar-utility settings-trigger" title="Settings" aria-label="Settings" disabled={settingsDisabled} onClick={() => launchUtility(settings)} aria-haspopup="dialog">
             <Icon name="settings" /><span>Settings</span><Icon name="chevron" size={13} />
           </button>
-           {channels && <button className="sidebar-utility channels-trigger" title="Channels" aria-label="Channels" disabled={channelsDisabled} onClick={channels} aria-haspopup="dialog">
+           {channels && <button className="sidebar-utility channels-trigger" title="Channels" aria-label="Channels" disabled={channelsDisabled} onClick={() => launchUtility(channels)} aria-haspopup="dialog">
              <Icon name="channels" /><span>Channels</span><Icon name="chevron" size={13} />
            </button>}
-           {tools && <button className="sidebar-utility tools-trigger" title="Tools" aria-label="Tools" disabled={toolsDisabled} onClick={tools} aria-haspopup="dialog">
+           {tools && <button className="sidebar-utility tools-trigger" title="Tools" aria-label="Tools" disabled={toolsDisabled} onClick={() => launchUtility(tools)} aria-haspopup="dialog">
              <Icon name="tools" /><span>Tools</span><Icon name="chevron" size={13} />
            </button>}
         </nav>
         <div className="workspace-info">
           <button type="button" className="workspace-trigger" title={workspace || "Workspace information"}
-            aria-label={`Workspace information: ${workspaceName}`} aria-haspopup="dialog" onClick={() => setWorkspaceOpen(true)}>
+            aria-label={`Workspace information: ${workspaceName}`} aria-haspopup="dialog" onClick={() => { if (mobile && open) close(); setWorkspaceOpen(true); }}>
             <span className="workspace-icon"><Icon name="folder" /></span>
             <span className="workspace-caption"><strong>{workspaceName}</strong></span>
             <Icon name="chevron" size={13} />

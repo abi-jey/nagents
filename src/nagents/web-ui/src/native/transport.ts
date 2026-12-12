@@ -74,6 +74,7 @@ async function request<T>(path: string, token?: string, body?: object, signal?: 
     },
     body: body === undefined ? undefined : JSON.stringify(body),
     credentials: "same-origin",
+    ...(body !== undefined && { referrerPolicy: "same-origin" as ReferrerPolicy }),
     signal,
   });
   const value: unknown = await response.json().catch(() => undefined);

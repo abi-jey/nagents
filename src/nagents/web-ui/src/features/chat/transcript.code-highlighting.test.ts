@@ -151,3 +151,33 @@ test("streaming and fallback preserve exact whitespace, region identity, focus a
     }
   }
 });
+
+test("code block header renders a Copy button that copies exact literal source text", async () => {
+  const dom = new JSDOM("<div id='root'></div>");
+  const previous = Object.getOwnPropertyDescriptors(globalThis);
+  const copied: string[] = [];
+  Object.assign(globalThis, { window: dom.window, document: dom.window.document, IS_REACT_ACT_ENVIRONMENT: true });
+  Object.defineProperty(globalThis, "navigator", {
+    configurable: true,
+    value: { clipboard: { writeText: async (value: string) => { copied.push(value); } } },
+  });
+  const container = dom.window.document.getElementById("root")!;
+  const root = createRoot(container);
+  try {
+    const source = "def greet(name):\n    return f'Hello, {name}!'\n";
+    await act(async () => root.render(createElement(CodeBlock, { label: "Code (python)", text: source, language: "python" })));
+    const button = container.querySelector<HTMLButtonElement>(".code-block-copy");
+    assert.ok(button, "Copy button should render inside code block header");
+    assert.equal(button.textContent, "Copy");
+    await act(async () => { button.click(); await Promise.resolve(); });
+    assert.deepEqual(copied, [source]);
+    assert.equal(button.textContent, "Copied");
+  } finally {
+    await act(async () => root.unmount());
+    dom.window.close();
+    for (const key of ["window", "document", "navigator", "IS_REACT_ACT_ENVIRONMENT"]) {
+      if (previous[key]) Object.defineProperty(globalThis, key, previous[key]);
+      else Reflect.deleteProperty(globalThis, key);
+    }
+  }
+});

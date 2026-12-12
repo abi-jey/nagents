@@ -78,7 +78,8 @@ function groupActivity(items: TranscriptItem[], appearance?: ChatAppearance, ins
     const hidden = rule?.placement === "hidden" && !importantActivity(item) && !shown.has(key);
     if (!hidden) {
       shown.add(key);
-      if (category && rule?.placement === "grouped" && !insideGroup && !(item.kind === "entry" && item.entry.delegation)) {
+      const lifecycle = item.kind === "entry" && (item.entry.delegation || item.entry.wakeupRow);
+      if (category && rule?.placement === "grouped" && !insideGroup && !lifecycle) {
         const previous = result.at(-1), itemScope = scope(item);
         if (previous?.kind === "activity_group" && previous.category === category && previous.scope === itemScope) previous.items.push(item);
         else result.push({ kind: "activity_group", id: `activity:${itemKey(item)}`, category, scope: itemScope, items: [item] });

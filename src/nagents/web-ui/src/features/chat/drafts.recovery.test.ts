@@ -115,6 +115,7 @@ test("a mounted composer exposes lost drafts read-only and reacts to recovery or
     return createElement("div", {}, createElement("textarea", { "aria-label": "Current draft", value: editor.prompt, readOnly: true }),
       createElement(DraftRecoveryNotice, { drafts: editor.drafts.orphaned(available), disabled,
         recover: (id) => { editor.drafts.moveToEmpty(id, sessionId); },
+        discard: (id) => { editor.drafts.forget(id); },
       }));
   }
   const render = async (sessionId: string, available: string[], disabled = false) => act(async () => root.render(createElement(Editor, { sessionId, available, disabled })));
@@ -123,14 +124,18 @@ test("a mounted composer exposes lost drafts read-only and reacts to recovery or
     await render("ngn-new", ["ngn-new"], true);
     const original = container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Original unsent draft 1"]')!;
     assert.equal(original.value, "Unsent <script>text</script>\nSecond line"); assert.equal(original.readOnly, true); assert.equal(original.disabled, false);
-    assert.equal(container.querySelector("script"), null); assert.equal(container.querySelector<HTMLButtonElement>("button")!.disabled, true);
+    assert.equal(container.querySelector("script"), null); assert.equal(container.querySelector<HTMLButtonElement>('button[aria-label="Recover draft 1"]')!.disabled, true);
     await render("ngn-new", ["ngn-new"]);
-    await act(async () => container.querySelector<HTMLButtonElement>("button")!.click());
+    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="Recover draft 1"]')!.click());
     assert.equal(container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Current draft"]')!.value, "Unsent <script>text</script>\nSecond line");
     assert.equal(container.querySelector(".draft-recovery"), null);
     await act(async () => editor.drafts.set("ngn-orphan", "Another recovery"));
     assert.ok(container.querySelector(".draft-recovery"));
-    await act(async () => editor.drafts.forget("ngn-orphan"));
+    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="Discard draft 1"]')!.click());
+    assert.equal(container.querySelector(".draft-recovery"), null, "discard forgets the orphaned draft immediately");
+    await act(async () => editor.drafts.set("ngn-orphan-2", "Offscreen forget"));
+    assert.ok(container.querySelector(".draft-recovery"));
+    await act(async () => editor.drafts.forget("ngn-orphan-2"));
     assert.equal(container.querySelector(".draft-recovery"), null, "offscreen store changes notify the current composer");
   } finally {
     await act(async () => root.unmount()); dom.window.close();

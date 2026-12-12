@@ -26,14 +26,14 @@ export class NativeTranscript {
     const runId = record.run_id, id = `native:${record.sequence}`;
     const tools = this.tools.get(runId);
     const add = (entry: Omit<Entry, "id" | "runId">) => {
-      this.entries.set(id, { ...entry, id, runId });
+      this.entries.set(id, { ...entry, id, runId, activity: record.sequence });
       if (this.entries.size > 1000) this.entries.delete(this.entries.keys().next().value!);
       return true;
     };
     const update = (key: string | undefined, change: Partial<Entry>) => {
       const entry = key && this.entries.get(key);
       if (!entry) return false;
-      this.entries.set(entry.id, { ...entry, ...change });
+      this.entries.set(entry.id, { ...entry, ...change, activity: record.sequence });
       return true;
     };
     switch (record.event) {
@@ -89,9 +89,9 @@ export class NativeTranscript {
         }
         return add({ kind: "status", text: record.text });
       }
-      case "task_started": return add({ kind: "status", text: `${record.task.title} started` });
+      case "task_started": return add({ kind: "status", text: `${record.task.title || record.task.session_id} started` });
       case "task_finished": return add({ kind: record.error ? "error" : "status",
-        text: `${record.task.title}: ${record.task.status}${record.error ? ` — ${record.error}` : ""}` });
+        text: `${record.task.title || record.task.session_id}: ${record.task.status}${record.error ? ` — ${record.error}` : ""}` });
       case "run_finished": {
         const response = this.responses.get(runId);
         this.responses.delete(runId);
@@ -133,7 +133,7 @@ export function teamAgents(session: string, config: Bootstrap | undefined, tasks
   ...tasks.filter((task) => task.root_session_id === session).map((task): TeamAgent => {
     const waiting = approval?.session_id === task.session_id;
     return { ...common, id: task.session_id, parentId: task.parent_session_id === session ? "" : task.parent_session_id,
-      name: task.title, phase: waiting ? "waiting" : task.status === "completed" ? "done" :
+      name: task.title || task.session_id, phase: waiting ? "waiting" : task.status === "completed" ? "done" :
         task.status === "cancelled" ? "cancelled" : task.status === "failed" || task.status === "interrupted" ? "failed" : "running",
       reason: waiting ? "Waiting for approval" : task.read_only ? "Read-only agent" : "" };
   })];

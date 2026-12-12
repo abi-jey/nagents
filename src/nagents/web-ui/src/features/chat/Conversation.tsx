@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useId, type ReactNode } f
 import { ExecutionRecord } from "./ExecutionRecord.js";
 import { DelegationActivity } from "./DelegationActivity.js";
 import { DelegationFlow, type DelegationOptions } from "./delegationFlow.js";
+import { wakeupRows } from "./wakeupFlow.js";
 import { TeamIcon } from "../team/TeamTree.js";
 import { MessageContent } from "./MessageContent.js";
 import { ActivityRecord } from "./ActivityRecord.js";
@@ -26,17 +27,6 @@ import {
   type TranscriptItem,
   type TaskThread,
 } from "./transcript.js";
-
-const usageTips = [
-  "Use Shift+Enter to add a new line to your message.",
-  "Mention a file path to focus the conversation on a specific file.",
-  "Start a new session when switching to an unrelated task.",
-  "Return to an earlier conversation from the sessions list.",
-  "Click the workspace folder to view its details.",
-  "Ask for a plan before making a larger change.",
-  "Expand a tool call to inspect its inputs and results.",
-  "Use the sidebar divider button to make more room for your conversation.",
-];
 
 function taskAccent(id: string): number {
   let hash = 0;
@@ -94,14 +84,48 @@ export function TranscriptItems({
   const groups = presentation.filter((item): item is ActivityGroup => item.kind === "activity_group");
   const renderedGroups = new Map(groups.map(group => [group.id, group.items.map(itemKey)]));
   let headerFocus = "";
+  let removedGroup: string[] = [];
   // A coalesced header transfers keyboard focus to its surviving group.
   for (const [key, header] of headers.current) {
     if (!header.contains(header.ownerDocument.activeElement) || groups.some(group => group.id === key)) continue;
     const members = previousGroups.current.get(key) || [];
     headerFocus = groups.find(group => group.items.some(child => members.includes(itemKey(child))))?.id || "";
+    if (!headerFocus) removedGroup = members;
   }
+  // A standalone tool can become evidence in a lifecycle row. Prefer the
+  // delegation result, which shares its evidence with the request.
+  const transfers = new Map<string, { owner: string; focused: boolean; expanded: boolean }>();
+  for (const item of presentation) {
+    if (item.kind !== "entry") continue;
+    const { delegation, wakeupRow } = item.entry;
+    for (const source of delegation?.sources || wakeupRow?.sources || []) {
+      if (delegation && (source.kind !== "tool" || source.title !== "agent_status")) continue;
+      const old = records.current.get(source.id);
+      if (!old) continue;
+      const focused = old.contains(old.ownerDocument.activeElement) || removedGroup.includes(source.id);
+      const expanded = !old.hidden && !!old.querySelector("details[open]");
+      if (focused || expanded) transfers.set(source.id, { owner: item.entry.id, focused, expanded });
+    }
+  }
+  const opening = new Set([...transfers.values()].filter(move => move.expanded).map(move => move.owner));
   useLayoutEffect(() => {
     if (headerFocus) headers.current.get(headerFocus)?.querySelector("summary")?.focus({ preventScroll: true });
+    for (const [source, { owner, focused, expanded }] of transfers) {
+      const record = records.current.get(owner);
+      if (!record) continue;
+      if (expanded) {
+        toggle(owner, true);
+        const evidence = record.querySelector<HTMLDetailsElement>(".delegation-evidence");
+        if (evidence) evidence.open = true;
+      }
+      if (focused) {
+        const section = [...record.querySelectorAll<HTMLElement>("[data-evidence-id]")].find(node => node.dataset.evidenceId === source);
+        const target = expanded && section ? section : record.querySelector<HTMLElement>(".delegation-line, .wakeup-line");
+        target?.focus({ preventScroll: true });
+        const feed = record.closest<HTMLElement>(".conversation");
+        if (feed && target) scrollWithin(feed, target);
+      }
+    }
     // Only committed groups may replace the snapshot used by a later render.
     previousGroups.current = renderedGroups;
   });
@@ -202,6 +226,7 @@ export function TranscriptItems({
     const category = activityCategory(item);
     if (importantActivity(item)) expandedRecords.current.add(entry.id);
     const expanded = expandedRecords.current.has(entry.id) || !!category && appearance?.activity[category].details === "expanded";
+    const lifecycleOpen = (disclosures.get(entry.id) ?? expanded) || opening.has(entry.id);
     const props: ResponseDetailsProps = { metadata: entry.responseMetadata, hideSummary: reasoning?.placement === "hidden",
       open: disclosures.get(`reasoning:${entry.responseId}`) ?? reasoning?.details === "expanded",
       toggle: open => toggle(`reasoning:${entry.responseId}`, open) };
@@ -216,7 +241,11 @@ export function TranscriptItems({
         data-run-id={entry.runId}
         tabIndex={-1}
       >
-        {entry.kind === "tool_change" ? <div className="tool-added-line" title={entry.text}>{entry.text}</div> : entry.delegation ? <DelegationActivity item={entry.delegation} open={disclosures.get(entry.id) ?? expanded} toggle={open => toggle(entry.id, open)} inspect={inspectTask} /> : entry.kind === "agent_change" ? <div className="agent-change-marker" title={entry.title}><TeamIcon size={13} /><span>{entry.text}</span></div> : entry.liveCaption ? <>
+        {entry.kind === "tool_change" ? <div className="tool-added-line" title={entry.text}>{entry.text}</div> : entry.delegation ? (
+          <DelegationActivity item={entry.delegation}
+            open={lifecycleOpen}
+            toggle={open => toggle(entry.id, open)} inspect={inspectTask} />
+        ) : entry.kind === "agent_change" ? <div className="agent-change-marker" title={entry.title}><TeamIcon size={13} /><span>{entry.text}</span></div> : entry.liveCaption ? <>
           <div className="entry-label chat-live-caption-label">
             <span hidden={entry.liveCaption.speaker === "assistant" && !bylines.has(entry.id)}>{entry.liveCaption.speaker === "user" ? "You" : bylines.get(entry.id)}</span>
             <span className="chat-live-badge"><Icon name="wave" size={12} />Live</span>
@@ -235,7 +264,7 @@ export function TranscriptItems({
             toggleDetail={toggle}
           />
         ) : entry.kind === "notification" || entry.kind === "wakeup" ? (
-          <ActivityRecord entry={entry} open={disclosures.get(entry.id) ?? expanded}
+          <ActivityRecord entry={entry} open={lifecycleOpen}
             toggle={(open) => toggle(entry.id, open)} />
         ) : (
           <>
@@ -308,8 +337,9 @@ export function TranscriptItems({
           toggle(key, event.currentTarget.open);
         }
       }}>
-      <summary aria-controls={item.items.map(recordId).join(" ")}><Icon name={icon} size={14} /><span className="chat-activity-label">{label}<span className="chat-activity-count">{item.items.length}</span></span>
-        {targets && <span className="chat-activity-target">{targets}</span>}{state && <span className="chat-activity-state" role="status">{state}</span>}</summary>
+      <summary aria-controls={item.items.map(recordId).join(" ")}><Icon name={icon} size={16} /><span className="chat-activity-label">{label}<span className="chat-activity-count">{item.items.length}</span></span>
+        {targets && <span className="chat-activity-target">{targets}</span>}{state && <span className="chat-activity-state" role="status">{state}</span>}
+        <Icon name="chevron" size={14} /></summary>
     </details>, ...item.items.map(child => renderRecord(child, item, groupOpen))];
   });
 }
@@ -326,6 +356,7 @@ export function Conversation({
   active = true,
   appearance,
   agentName = "Assistant",
+  workspaceName,
   parentAgentName = "",
   renderReasoning,
   delegation,
@@ -341,12 +372,14 @@ export function Conversation({
   active?: boolean;
   appearance?: ChatAppearance;
   agentName?: string;
+  workspaceName?: string;
   parentAgentName?: string;
   renderReasoning?: (props: ResponseDetailsProps) => ReactNode;
   delegation?: DelegationOptions;
 }) {
   const flow = useRef(new DelegationFlow());
-  const entries = delegation ? flow.current.project(sourceEntries, delegation) : sourceEntries;
+  const projected = delegation ? flow.current.project(sourceEntries, delegation) : sourceEntries;
+  const entries = delegation?.parentId ? projected : wakeupRows(projected, sessionId);
   const feed = useRef<HTMLDivElement>(null);
   const isActive = useRef(active);
   isActive.current = active;
@@ -355,14 +388,11 @@ export function Conversation({
   const anchor = useRef<{ key: string; offset: number } | undefined>(undefined);
   const layout = useRef<{ width: number; height: number; contentHeight: number; top: number } | undefined>(undefined);
   const [newActivity, setNewActivity] = useState(false);
-  const [usageTip] = useState(() => {
-    if (typeof window !== "undefined" && window.matchMedia?.("(hover: none) and (pointer: coarse)").matches)
-      return "Tap / for commands. Return adds a new line.";
-    return usageTips[Math.floor(Math.random() * usageTips.length)];
-  });
+  const [scrolledUp, setScrolledUp] = useState(false);
   const [announcement, setAnnouncement] = useState("");
   const [disclosures, setDisclosures] = useState(new Map<string, boolean>());
   const empty = entries.length === 0;
+  const visuallyEmpty = !entries.some((entry) => entry.kind !== "tool_change");
   useLayoutEffect(() => {
     if (empty) setDisclosures(current => current.size ? new Map() : current);
   }, [empty]);
@@ -400,20 +430,27 @@ export function Conversation({
     ].find((item) => item.dataset.recordKey === latestActivity?.id);
   }
   function activityVisible() {
-    const target = activityTarget()?.getBoundingClientRect();
+    const record = activityTarget();
+    // An intentionally hidden category has nowhere to jump to. A closed
+    // group, on the other hand, represents its records in the reading pane.
+    if (!record) return true;
+    const group = record.closest<HTMLElement>("[data-activity-group][hidden]")?.dataset.activityGroup;
+    const visible = group ? [...feed.current!.querySelectorAll<HTMLElement>(".chat-activity-group")]
+      .find(element => element.dataset.recordKey === group) : record;
+    const target = visible?.getBoundingClientRect();
     const region = feed.current?.getBoundingClientRect();
     return (
       !!target &&
       !!region &&
       target.height > 0 &&
-      target.top >= region.top &&
-      target.bottom <= region.bottom
+      target.bottom > region.top &&
+      target.top < region.bottom
     );
   }
   function inspectingTool() {
     const element = feed.current;
     const focused = element?.ownerDocument.activeElement;
-    const tool = focused?.closest(".tool-record");
+    const tool = focused?.closest(".tool-record, .delegation-activity, .wakeup-record");
     if (!element || !tool || !element.contains(tool)) return false;
     const target = focused!.getBoundingClientRect();
     const region = element.getBoundingClientRect();
@@ -459,6 +496,7 @@ export function Conversation({
     stickToBottom.current = true;
     anchor.current = undefined;
     setNewActivity(false);
+    setScrolledUp(false);
     setAnnouncement("");
     lastActivity.current = activity;
     if (feed.current) feed.current.scrollTop = feed.current.scrollHeight;
@@ -504,7 +542,7 @@ export function Conversation({
             ? `${commandOutcomeDescription(latestActivity)}.`
           : `${latestActivity?.title || "Task activity"}: ${latestActivity?.state || "updated"}.`,
     );
-    if (!activityVisible()) setNewActivity(true);
+    setNewActivity(!activityVisible());
   }, [activity, latestActivity]);
   const display = conversationEntries(entries);
   const earlier = groupTranscript(display.filter((entry) => entry.delivery?.earlier), { inlineTasks: !!renderTask });
@@ -525,7 +563,7 @@ export function Conversation({
       tabIndex={0}
       ref={feed}
       onFocusCapture={(event) => {
-        if (!event.target.closest(".tool-record")) return;
+        if (!event.target.closest(".tool-record, .delegation-activity, .wakeup-record")) return;
         stickToBottom.current = false;
         rememberPosition();
       }}
@@ -546,24 +584,20 @@ export function Conversation({
           (element.scrollTop < previous.top && element.scrollTop === Math.max(0, element.scrollHeight - element.clientHeight)));
         // A resize can emit a scroll before ResizeObserver runs. Keep the
         // existing intent and anchor for an unchanged/clamped layout offset.
-        if (!layoutScroll)
-          stickToBottom.current =
-            element.scrollHeight - element.scrollTop - element.clientHeight <
-            100 && !inspectingTool();
+        if (!layoutScroll) {
+          const distanceFromBottom = element.scrollHeight - element.scrollTop - element.clientHeight;
+          stickToBottom.current = distanceFromBottom < 100 && !inspectingTool();
+          setScrolledUp(distanceFromBottom > 180);
+        }
         if (activityVisible()) setNewActivity(false);
         if (!layoutScroll) rememberPosition();
       }}
     >
       <div className="conversation-inner" ref={contents}>
         <h2 className="sr-only">Conversation</h2>
-        <div
-          className="activity-announcement"
-          role="status"
-          aria-live="polite"
-          aria-atomic="true"
-        >
-          <span className="sr-only">{announcement}</span>
-          {newActivity && (
+        <div className="activity-announcement">
+          <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">{announcement}</span>
+          {newActivity ? (
             <button
               type="button"
               onClick={() => {
@@ -574,19 +608,27 @@ export function Conversation({
             >
               {latestActivity?.liveCaption ? "New Live caption" : latestActivity?.kind === "user" ? "New message" : "New task activity"}
             </button>
-          )}
+          ) : scrolledUp ? (
+            <button
+              type="button"
+              className="jump-to-bottom"
+              onClick={() => {
+                stickToBottom.current = true;
+                setScrolledUp(false);
+                if (feed.current) feed.current.scrollTop = feed.current.scrollHeight;
+              }}
+            >
+              Jump to latest
+            </button>
+          ) : null}
         </div>
-        {!entries.length && <p className="usage-tip"><span>Tip</span>{usageTip}</p>}
-        {providerSetup && !providerSetup.configured && <section className="welcome" aria-label="Provider setup">
-          <p className="demo-note" role="status">{providerSetup.message}</p>
-        </section>}
-        {!entries.length && demo && (
-          <section className="welcome">
-            <p className="demo-note">
-              Offline demo. Scripted responses, real local tools and sessions.
-              No provider requests, shell commands, or workspace writes.
-            </p>
-            <div className="starters">
+        {visuallyEmpty && !parentAgentName && (
+          <section className="welcome session-start" aria-label="Getting started">
+            <h2><Icon name="folder" size={20} />{demo ? "Offline demo" : workspaceName || "New session"}</h2>
+            {demo ? <p>Try local tools with scripted replies. The demo makes no provider requests, runs no shell commands and writes no workspace files.</p>
+              : providerSetup && !providerSetup.configured ? <p role="status">{providerSetup.message}</p>
+              : <p>Give {agentName} a file to explain, a change to review, or a bug to trace.</p>}
+            {demo && <div className="starters">
               <button
                 disabled={!canSubmit}
                 onClick={() => submit("Show me this workspace")}
@@ -599,9 +641,16 @@ export function Conversation({
               >
                 Review a demo approval
               </button>
+            </div>}
+            <div className="usage-tip">
+              {delegation && <span><kbd>/</kbd> Commands and skills</span>}
+              <span><kbd className="desktop-key">Shift + Enter</kbd><kbd className="touch-key">Return</kbd> New line</span>
             </div>
           </section>
         )}
+        {!visuallyEmpty && providerSetup && !providerSetup.configured && <section className="welcome" aria-label="Provider setup">
+          <p role="status">{providerSetup.message}</p>
+        </section>}
         <MediaToken.Provider value={token} key={sessionId}>
         <UploadSession.Provider value={sessionId}>
         {!!earlier.length && <section aria-label="Deliveries from earlier context">

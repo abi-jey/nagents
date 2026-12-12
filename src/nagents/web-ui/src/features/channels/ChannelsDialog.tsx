@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Icon } from "../../components/Icon.js";
 import type { Session } from "../../types.js";
 import { hostProperty, installCommand, makeDraft, rootSessions, secretFields, simple, validSecretName } from "./draft.js";
 import type { useChannels } from "./useChannels.js";
@@ -38,7 +39,7 @@ export function ChannelsDialog({ channels, sessions, selected }: {
     const element = dialog.current;
     const previous = document.activeElement;
     element?.showModal(); heading.current?.focus();
-    return () => { element?.close(); if (previous instanceof HTMLElement) previous.focus({ preventScroll: true }); };
+    return () => { element?.close(); if (previous instanceof HTMLElement && previous.isConnected) previous.focus({ preventScroll: true }); };
   }, []);
   useEffect(() => { if (channels.error || channels.notice) feedback.current?.focus(); }, [channels.error, channels.notice]);
   function fieldError(key: string) {
@@ -77,9 +78,12 @@ export function ChannelsDialog({ channels, sessions, selected }: {
   }
   return <dialog ref={dialog} className="settings-dialog channels-dialog" aria-labelledby="channels-title" aria-describedby="channels-description"
     onCancel={(event) => { event.preventDefault(); channels.close(); }}>
-    <header className="settings-heading">
-      <h2 id="channels-title" ref={heading} tabIndex={-1}>Channels</h2>
-      <p id="channels-description">Connect installed plugins. Each chat gets a session; /session main attaches it to your chosen main session.</p>
+    <header className="settings-heading channels-heading">
+      <div>
+        <h2 id="channels-title" ref={heading} tabIndex={-1}>Channels</h2>
+        <p id="channels-description">Connect installed plugins. Each chat gets a session; /session main attaches it to your chosen main session.</p>
+      </div>
+      <button type="button" className="channels-close" disabled={pending} onClick={channels.close} aria-label="Close channels"><Icon name="close" /></button>
     </header>
     <form noValidate onSubmit={async (event) => {
       event.preventDefault(); if (deleting) return;

@@ -1,5 +1,6 @@
 import type { ResponseMetadata } from "./responseMetadata.js";
 import { hasResponseDetails } from "./responseMetadata.js";
+import { Icon } from "../../components/Icon.js";
 import { MessageContent } from "./MessageContent.js";
 import { reasoningExcerpt, reasoningParts } from "./reasoningSummary.js";
 
@@ -24,7 +25,9 @@ export function ResponseDetails({ metadata, open, toggle, hideSummary = false }:
       open={open} onToggle={event => { if (event.currentTarget.open !== open) toggle(event.currentTarget.open); }}>
       <summary aria-label={`${open ? "Hide" : "Show"} reasoning: ${label}`}>
         <span className={`response-reasoning-mark${thinking ? " response-thinking" : ""}`} aria-hidden="true"><i /><i /><i /></span>
+        {!thinking && <span className="response-reasoning-kind" aria-hidden="true">Thought</span>}
         <span className="response-reasoning-title">{title}</span><span className="response-reasoning-preview">{excerpt}</span>{interruption}
+        <span className="response-reasoning-chevron" aria-hidden="true"><Icon name="chevron" size={11} /></span>
         {thinking && <span className="sr-only" role="status">Thinking</span>}
       </summary>
       <div className="response-reasoning-content">

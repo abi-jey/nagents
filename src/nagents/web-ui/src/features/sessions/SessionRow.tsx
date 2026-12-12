@@ -9,14 +9,18 @@ export function SessionRow({ session, selected, disabled, canDelete, canFork, se
   rename?: (session: Session) => void; fork?: (session: Session) => void; move?: () => void;
 }) {
   const row = useRef<HTMLDivElement>(null);
+  const displayTitle = session.title || "New session";
+  const initial = (displayTitle.match(/[\p{Letter}\p{Number}]/u)?.[0] || Array.from(displayTitle.trim())[0] || "N").toLocaleUpperCase();
+  const waitingApproval = !!session.active_run_id && (session.status === "approval" || session.status === "waiting_for_approval");
   return <div ref={row} className={`session-row${selected ? " selected" : ""}`} data-session-id={session.id}>
     <button className={`session${selected ? " selected" : ""}`}
-      aria-label={`${session.title || "New session"}${session.active_run_id ? " — Working" : ""}`}
+      aria-label={`${displayTitle}${waitingApproval ? " — Waiting for approval" : session.active_run_id ? " — Working" : ""}`}
       aria-current={selected ? "page" : undefined} disabled={disabled} onClick={() => select(session.id)}
-      title={`${session.title} · Updated ${session.updated_at.slice(0, 10)}`}>
+      title={`${displayTitle} · Updated ${session.updated_at.slice(0, 10)}`}>
       <Icon name={session.forked_from ? "branch" : "chat"} size={15} />
-      <span className="session-title">{session.title || "New session"}</span>
-      {session.active_run_id && <span className="session-working" title="Working"><span className="sr-only">Working</span></span>}
+      <span className="session-monogram" aria-hidden="true">{initial}</span>
+      <span className="session-title">{displayTitle}</span>
+      {session.active_run_id && <span className={`session-working${waitingApproval ? " is-waiting" : ""}`} title={waitingApproval ? "Waiting for approval" : "Working"}><span className="sr-only">{waitingApproval ? "Waiting for approval" : "Working"}</span></span>}
       <small className="sr-only">Updated {session.updated_at.slice(0, 10)}</small>
     </button>
     {remove && <button className="session-delete" aria-label={`Move to Trash: ${session.title || "New session"}`}

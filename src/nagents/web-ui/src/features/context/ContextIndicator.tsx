@@ -1,3 +1,5 @@
+import { useEffect, useRef } from "react";
+import { Icon } from "../../components/Icon.js";
 import type { ContextStats } from "../../types";
 import { contextPercent, contextRows, contextSummary, contextUsage, contextUsageLabel, contextWindowSource, formatTokens } from "./controller.js";
 
@@ -18,16 +20,44 @@ export function ContextIndicator({
   loading?: boolean;
   refresh?: () => void;
 }) {
+  const container = useRef<HTMLDivElement>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      if (document.querySelector("dialog[open]")) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setOpen(false);
+      toggle.current?.focus({ preventScroll: true });
+    }
+    function onPointerDown(event: PointerEvent) {
+      const target = event.target;
+      if (target && typeof (target as Node).nodeType === "number" && container.current?.contains(target as Node)) return;
+      if (document.querySelector("dialog[open]")) return;
+      setOpen(false);
+    }
+    document.addEventListener("keydown", onKeyDown, true);
+    document.addEventListener("pointerdown", onPointerDown, true);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown, true);
+      document.removeEventListener("pointerdown", onPointerDown, true);
+    };
+  }, [open, setOpen]);
+
   if (!stats && !error && !loading) return null;
   if (stats?.provider === "a2a") return <div className="context-indicator"><span className="context-toggle" title="The remote agent manages its context. This server does not receive its model window or token usage.">Remote context</span></div>;
   const rows = stats ? contextRows(stats) : [];
   return (
-    <div className="context-indicator">
+    <div ref={container} className="context-indicator">
       <button
+        ref={toggle}
         type="button"
         className="context-toggle"
         aria-expanded={open}
-        aria-controls="context-panel"
+        aria-controls={open ? "context-panel" : undefined}
         aria-label={stats ? `Context ${contextSummary(stats)}` : undefined}
         title={stats ? `${contextUsageLabel(stats)}: ${contextUsage(stats).toLocaleString()} tokens. Window: ${stats.context_window?.toLocaleString() || "unknown"} (${contextWindowSource(stats)}).` : error}
         onClick={() => setOpen(!open)}
@@ -37,8 +67,19 @@ export function ContextIndicator({
         <span className="context-total">{stats ? contextSummary(stats, true) : loading ? "Loading…" : "unavailable"}</span>
       </button>
       {open && (
-        <div id="context-panel" className="context-panel" role="region" aria-label="Context usage and estimated breakdown">
-          <div className="context-panel-heading"><strong>{live ? "Live context" : "Conversation context"}</strong>{refresh && <button type="button" onClick={refresh} disabled={loading} aria-label="Refresh context statistics">Refresh</button>}</div>
+        <div
+          id="context-panel"
+          className="context-panel"
+          role="region"
+          aria-label="Context usage and estimated breakdown"
+        >
+          <div className="context-panel-heading">
+            <strong>{live ? "Live context" : "Conversation context"}</strong>
+            <div className="context-panel-actions">
+              {refresh && <button type="button" onClick={refresh} disabled={loading} aria-label="Refresh context statistics">Refresh</button>}
+              <button type="button" className="context-panel-close" onClick={() => { setOpen(false); toggle.current?.focus({ preventScroll: true }); }} aria-label="Close context panel"><Icon name="close" size={14} /></button>
+            </div>
+          </div>
           {stats ? (
             <>
               {stats.context_window ? (
