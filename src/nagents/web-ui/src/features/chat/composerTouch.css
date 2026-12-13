@@ -42,3 +42,19 @@
 @media (hover: none) and (pointer: coarse) {
   .composer-area { padding-bottom: max(8px, env(safe-area-inset-bottom, 0px)); }
 }
+/* A landscape keyboard can leave less room than the normal header and footer.
+   Put editing and tools side by side, keeping the helper on its own row. */
+@media (pointer: coarse) and (orientation: landscape) {
+  [data-short-viewport] main:has(.composer-area:focus-within) { grid-template-rows: 0 minmax(0, 1fr) auto; }
+  [data-short-viewport] main:has(.composer-area:focus-within) > .topbar {
+    visibility: hidden; height: 0; min-height: 0; padding-block: 0;
+  }
+  [data-short-viewport] .composer-area { padding: 4px 8px; }
+  [data-short-viewport] .composer-area > .has-touch-bar:not(.has-live-voice) {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px; padding: 4px;
+  }
+  [data-short-viewport] .composer-bottom { grid-area: 1 / 2; padding-top: 0; }
+  [data-short-viewport] .upload-drafts { grid-column: 1 / -1; }
+  [data-short-viewport] #composer { max-height: 44px; }
+  [data-short-viewport] .has-touch-bar + .keyboard-helper { margin-top: 4px; }
+}

@@ -12,14 +12,15 @@ import { useSessionDraft } from "./useSessionDraft.js";
 import { pendingWakeups } from "./wakeupFlow.js";
 import { mergeTaskActivity, validTaskActivity, type TaskActivity } from "../team/model.js";
 
-export function useChatRun(token: string, sessionId: string, receive: (frame: EventFrame) => void, acceptCredentials: (bootstrap: Bootstrap) => void, unavailable: () => void) {
+export function useChatRun(config: Bootstrap | undefined, sessionId: string, receive: (frame: EventFrame) => void, acceptCredentials: (bootstrap: Bootstrap) => void, unavailable: () => void) {
+  const token = config?.token || "";
   const latestToken = useRef(token);
   latestToken.current = token;
   const authenticated = !!token;
   const cache = useRef(new LiveSessions());
   const queue = useRef(new MessageQueue());
   const [view, setView] = useState<LiveTranscript>({ entries: [] });
-  const { drafts, prompt, setPrompt } = useSessionDraft(sessionId);
+  const { drafts, prompt, setPrompt } = useSessionDraft(sessionId, config?.draft_scope);
   const selected = useRef(sessionId);
   selected.current = sessionId;
   const [status, setStatus] = useState("Connecting to local harness");

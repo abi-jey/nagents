@@ -15,6 +15,12 @@ export class SessionDrafts {
   get = (sessionId: string): Draft => this.drafts.get(sessionId) || empty;
   version = (): number => this.revision;
 
+  texts(): [string, string][] {
+    const entries: [string, string][] = [];
+    for (const [id, draft] of this.drafts) if (draft.text) entries.push([id, draft.text]);
+    return entries;
+  }
+
   orphaned(available: readonly string[]): OrphanedDraft[] {
     const known = new Set(available);
     return [...this.drafts].flatMap(([sessionId, draft]) => draft.text.length && !known.has(sessionId)

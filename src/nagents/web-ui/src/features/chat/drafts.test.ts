@@ -4,7 +4,7 @@ import { SessionDrafts } from "./drafts.js";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { JSDOM } from "jsdom";
-import { useSessionDraft } from "./useSessionDraft.js";
+import { clearTabDrafts, useSessionDraft } from "./useSessionDraft.js";
 
 test("unsent text remains with its conversation through switching and soft deletion/restore", () => {
   const drafts = new SessionDrafts();
@@ -47,6 +47,69 @@ test("starter prompts do not erase a different unsent draft", () => {
   drafts.set("root", "My own question");
   drafts.submitted("root", drafts.get("root"), "Show me this workspace");
   assert.equal(drafts.get("root").text, "My own question");
+});
+
+test("a tab reload restores only unsent text for the current login and conversation", async () => {
+  const dom = new JSDOM("<div></div>", { url: "https://workspace.test" });
+  const previous = Object.getOwnPropertyDescriptors(globalThis);
+  Object.assign(globalThis, { window: dom.window, document: dom.window.document, IS_REACT_ACT_ENVIRONMENT: true });
+  const root = createRoot(dom.window.document.querySelector("div")!);
+  let editor!: ReturnType<typeof useSessionDraft>;
+  function Editor({ scope }: { scope?: string }) {
+    editor = useSessionDraft("first", scope);
+    return null;
+  }
+  let page = 0;
+  const reload = async (scope = "login-a") => {
+    page++;
+    await act(async () => root.render(createElement(Editor, { key: page })));
+    assert.equal(editor.prompt, "", "never restore before bootstrap");
+    await act(async () => root.render(createElement(Editor, { key: page, scope })));
+  };
+  try {
+    await reload();
+    await act(async () => {
+      editor.setPrompt("sent");
+      const sent = editor.drafts.get("first");
+      editor.setPrompt("newer\ntext  ");
+      editor.drafts.submitted("first", sent, "sent");
+      editor.drafts.set("second", "in Trash");
+    });
+    await reload();
+    assert.equal(editor.prompt, "newer\ntext  ");
+    assert.equal(editor.drafts.get("second").text, "in Trash");
+    await act(async () => {
+      editor.drafts.submitted("first", editor.drafts.get("first"), editor.prompt);
+      editor.drafts.moveToEmpty("second", "restored");
+    });
+    await reload();
+    assert.equal(editor.prompt, "");
+    assert.equal(editor.drafts.get("second").text, "");
+    assert.equal(editor.drafts.get("restored").text, "in Trash");
+    await act(async () => editor.drafts.forget("restored"));
+    await reload();
+    assert.deepEqual(editor.drafts.orphaned([]), []);
+    await act(async () => editor.setPrompt("private"));
+    await reload("login-b");
+    assert.equal(editor.prompt, "");
+    assert.deepEqual(editor.drafts.orphaned([]), []);
+    await act(async () => editor.setPrompt("also private"));
+    clearTabDrafts();
+    await reload("login-b");
+    assert.equal(editor.prompt, "");
+    assert.equal(dom.window.localStorage.length, 0);
+    Object.defineProperty(dom.window, "sessionStorage", { get() { throw new Error("Blocked"); } });
+    await reload();
+    await act(async () => editor.setPrompt("memory only"));
+    assert.equal(editor.prompt, "memory only");
+  } finally {
+    await act(async () => root.unmount());
+    dom.window.close();
+    for (const key of ["window", "document", "IS_REACT_ACT_ENVIRONMENT"]) {
+      if (previous[key]) Object.defineProperty(globalThis, key, previous[key]);
+      else Reflect.deleteProperty(globalThis, key);
+    }
+  }
 });
 
 test("mounted draft subscriptions follow selection immediately and retain newer typing during acknowledgement", async () => {

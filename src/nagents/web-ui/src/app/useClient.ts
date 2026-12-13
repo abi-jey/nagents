@@ -25,7 +25,7 @@ export function useClient() {
   const sessions = useSessions();
   const sessionAgent = useSessionAgent(sessions.config?.token || "", sessions.sessionId);
   const chat = useChatRun(
-    sessions.config?.token || "",
+    sessions.config,
     sessions.sessionId,
     frame => { sessions.receive(frame); sessionAgent.receive(frame); },
     sessions.acceptCredentials,

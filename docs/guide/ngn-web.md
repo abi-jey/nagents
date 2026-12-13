@@ -416,7 +416,9 @@ conversation's own draft. If an unused session is discarded while this tab still
 has unsent text for it, **Recover draft** opens a blank conversation and restores
 the text without sending it. The original remains readable if recovery fails or
 another draft occupies the destination; existing text is never overwritten.
-Drafts are held in this browser tab's memory; reloading or closing the tab discards them.
+Reloading the tab restores unsent chat text for the same sign-in or local server.
+Only text is recovered, not attachments. Sign out or close the tab to clear its
+drafts. If the browser blocks session storage, drafts last until the page reloads.
 The composer stays editable while a message is being admitted. A late server
 acknowledgement clears only the unchanged submitted draft, preserving newer typing.
 Message badges distinguish **Sending…**, confirmed **Queued**, and **Delivery

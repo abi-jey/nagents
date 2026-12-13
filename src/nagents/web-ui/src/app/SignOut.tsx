@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { clearTabDrafts } from "../features/chat/useSessionDraft.js";
 
 export function SignOut() {
   const [pending, setPending] = useState(false);
@@ -9,6 +10,7 @@ export function SignOut() {
     try {
       const response = await fetch("/oauth2/logout", { method: "POST", referrerPolicy: "same-origin" });
       if (!response.ok && response.status !== 401) throw new Error();
+      clearTabDrafts();
       window.location.replace("/oauth2/signed-out");
     } catch {
       setPending(false);
