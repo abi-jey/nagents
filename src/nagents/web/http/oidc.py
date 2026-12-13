@@ -287,6 +287,7 @@ class Session:
     expires: float
     subject: str
     ended: asyncio.Event = field(default_factory=asyncio.Event)
+    draft_scope: str = field(default_factory=lambda: secrets.token_urlsafe(16))
 
 
 class OidcLogin:
@@ -519,6 +520,7 @@ class OidcLogin:
                 response.delete_cookie(SESSION_COOKIE, secure=True, httponly=True, samesite="lax")
                 response.delete_cookie(FLOW_COOKIE, secure=True, httponly=True, samesite="lax")
         else:
+            scope["ngn.draft_scope"] = session.draft_scope
 
             async def secure_send(message: "Message") -> None:
                 if message["type"] == "http.response.start":

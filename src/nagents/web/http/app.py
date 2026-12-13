@@ -418,6 +418,8 @@ def create_app(
     authority = local_authority(host, port)
     directory = built_assets() if assets is None else assets
     token = secrets.token_urlsafe(32)
+    # Browser storage needs a non-credential namespace, per login or local server.
+    local_draft_scope = secrets.token_urlsafe(16)
     if oidc is not None:
         app.add_middleware(OidcOrigins, config=oidc, token=token)
     else:
@@ -468,11 +470,12 @@ def create_app(
         )
 
     @app.get("/api/bootstrap")
-    async def bootstrap() -> dict[str, object]:
+    async def bootstrap(request: Request) -> dict[str, object]:
         return {
             "schema_version": 1,
             "capabilities": {"chat": True},
             **({"oidc_login": True} if oidc is not None else {}),
+            "draft_scope": request.scope["ngn.draft_scope"] if oidc is not None else local_draft_scope,
             "token": token,
             "workspace": str(state.harness.workspace),
             "provider": state.harness.config.provider_profile().kind,

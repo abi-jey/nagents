@@ -3,6 +3,47 @@ import test from "node:test";
 import { JSDOM } from "jsdom";
 import { trackAppViewport } from "./useAppViewport.js";
 
+test("rotating a focused editor restores portrait geometry until Safari catches up", () => {
+  const dom = new JSDOM("<main><textarea></textarea></main>");
+  const { window } = dom;
+  const element = window.document.querySelector("main")!;
+  const input = element.querySelector("textarea")!;
+  const viewport = Object.assign(new window.EventTarget(), { width: 440, height: 842, offsetTop: 0, scale: 1 });
+  const height = () => element.style.getPropertyValue("--app-viewport-height");
+  Object.assign(window, { innerWidth: 440, innerHeight: 842 });
+  const cleanup = trackAppViewport(element, viewport as unknown as VisualViewport);
+  try {
+    input.focus();
+    Object.assign(viewport, { height: 462, offsetTop: 36 });
+    viewport.dispatchEvent(new window.Event("resize"));
+    Object.assign(window, { innerWidth: 874, innerHeight: 362 });
+    Object.assign(viewport, { width: 874, height: 138, offsetTop: 8 });
+    window.dispatchEvent(new window.Event("resize"));
+    assert.equal(height(), "138px");
+    assert.ok(element.hasAttribute("data-short-viewport"));
+
+    Object.assign(window, { innerWidth: 440, innerHeight: 842 });
+    window.dispatchEvent(new window.Event("orientationchange"));
+    assert.equal(height(), "462px");
+    Object.assign(viewport, { width: 440, height: 76, offsetTop: 0 });
+    viewport.dispatchEvent(new window.Event("resize"));
+    assert.equal(height(), "462px");
+    assert.equal(element.style.getPropertyValue("--app-viewport-top"), "36px");
+    assert.equal(element.hasAttribute("data-short-viewport"), false);
+    assert.equal(window.document.activeElement, input);
+
+    viewport.height = 474;
+    window.dispatchEvent(new window.Event("resize"));
+    assert.equal(height(), "474px");
+    assert.equal(element.style.getPropertyValue("--app-viewport-top"), "0px");
+    cleanup();
+    window.dispatchEvent(new window.Event("resize"));
+    assert.equal(height(), "");
+  } finally {
+    window.close();
+  }
+});
+
 test("app viewport follows keyboard resize and pan, ignores pinch zoom, and cleans up", () => {
   const dom = new JSDOM("<main></main>");
   try {

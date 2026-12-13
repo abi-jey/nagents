@@ -326,6 +326,9 @@ def test_workspace_serve_opts_into_oidc(tmp_path: Path, identity: Identity, capl
         assert "Test workspace" in client.get("/").text
         bootstrap = client.get("/api/bootstrap")
         assert bootstrap.json()["oidc_login"] is True and "strict-transport-security" in bootstrap.headers
+        draft_scope = bootstrap.json()["draft_scope"]
+        assert draft_scope and draft_scope not in (bootstrap.json()["token"], client.cookies[oidc.SESSION_COOKIE])
+        assert client.get("/api/bootstrap").json()["draft_scope"] == draft_scope
         response = client.post(
             "/api/messages",
             headers={**ORIGIN, "X-Ngn-Token": bootstrap.json()["token"], "X-Forwarded-User": "forged-user"},
@@ -348,3 +351,6 @@ def test_workspace_serve_opts_into_oidc(tmp_path: Path, identity: Identity, capl
             prefix, detail = line.split(" actor=")
             assert prefix == f"web_auth event={event} suppressed=0"
             assert json.loads(detail) == {**actor, **fields}
+        state = identity.start(client)
+        assert client.get(oidc.CALLBACK, params={"state": state, "code": "assigned-user"}).status_code == 303
+        assert client.get("/api/bootstrap").json()["draft_scope"] != draft_scope
